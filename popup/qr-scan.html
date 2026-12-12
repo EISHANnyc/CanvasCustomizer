@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Scan Phone QR — CanvasCustomizer</title>
+  <style>
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #1C1917; color: #F5F5F4; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; box-sizing: border-box; }
+    .card { width: 100%; max-width: 380px; background: #262220; border: 1px solid #383330; border-radius: 16px; padding: 18px; text-align: center; }
+    h1 { font-size: 16px; margin: 0 0 6px; }
+    p { font-size: 12.5px; color: #A8A29E; margin: 0 0 14px; }
+    video { width: 100%; border-radius: 12px; background: #141210; aspect-ratio: 1; object-fit: cover; }
+    .status { margin-top: 12px; font-size: 12.5px; color: #E07A5F; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Scan Canvas Reminder QR</h1>
+    <p>Point your webcam at the QR code in Phone Settings</p>
+    <video id="qr-video" autoplay playsinline muted></video>
+    <div class="status" id="qr-status">Starting camera...</div>
+  </div>
+  <script src="qr-scan.js"></script>
+</body>
+</html>

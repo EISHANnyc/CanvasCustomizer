@@ -10,6 +10,7 @@ if exist "%DIST%" rd /s /q "%DIST%"
 mkdir "%DIST%"
 
 copy /y "%SRC%manifest.json" "%DIST%\" >nul
+copy /y "%SRC%background.js" "%DIST%\" >nul
 xcopy /e /i /y "%SRC%content" "%DIST%\content" >nul
 xcopy /e /i /y "%SRC%icons" "%DIST%\icons" >nul
 xcopy /e /i /y "%SRC%popup" "%DIST%\popup" >nul

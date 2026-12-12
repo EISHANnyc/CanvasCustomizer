@@ -1,21 +1,25 @@
 (function() {
+  'use strict';
+  var isSubframe = false;
+  try { isSubframe = (window !== window.top); } catch (e) { isSubframe = true; }
 
   // ── Auto-Restore Recovered Wallpaper & Presets if fresh extension ID ──
-  try {
-    chrome.storage.local.get(['vibe_wallpaper_url', 'active_preset', 'saved_user_palettes'], function(seed) {
-      if (!seed || !seed.saved_user_palettes) {
-        chrome.storage.local.set({
-          card_radius: 16,
-          saved_user_palettes: (typeof DEFAULT_SAVED_PALETTES !== 'undefined' ? DEFAULT_SAVED_PALETTES : [])
-        });
-        try {
-          localStorage.setItem('vibe_cached_radius', "16");
-        } catch(e) {}
-      }
-    });
-  } catch(e) {}
+  if (!isSubframe) {
+    try {
+      chrome.storage.local.get(['vibe_wallpaper_url', 'active_preset', 'saved_user_palettes'], function(seed) {
+        if (!seed || !seed.saved_user_palettes) {
+          chrome.storage.local.set({
+            card_radius: 16,
+            saved_user_palettes: (typeof DEFAULT_SAVED_PALETTES !== 'undefined' ? DEFAULT_SAVED_PALETTES : [])
+          });
+          try {
+            localStorage.setItem('vibe_cached_radius', "16");
+          } catch(e) {}
+        }
+      });
+    } catch(e) {}
+  }
 
-  'use strict';
   var DEFAULT_PRESET_ID = 'linen-day';
   var defaultOpenNewTab = false;
   try {
@@ -133,7 +137,11 @@
   } catch (e) {}
 
   function isCanvasPage() {
+    if (isSubframe) return false;
     var host = (location.hostname || '').toLowerCase();
+    if (host === 'www.instructure.com' || host === 'community.instructure.com' || host === 'status.instructure.com' || host === 'developer.instructure.com') {
+      return false;
+    }
     var isCanvasHost = host === 'canvas.sfu.ca' || host.endsWith('.instructure.com') || host.endsWith('.canvaslms.com');
     var hasCanvasDOM = !!(
       document.getElementById('application') ||
@@ -392,7 +400,7 @@
     var uiSelector =
       'caption, thead, th, tr, [role="row"], [role="columnheader"], [role="rowheader"], ' +
       '[data-testid] div, [data-testid] span, [class*="-view"], [class*="rubric" i] div, [class*="rubric" i] td';
-    var ltiSelector = 'div, main, aside, nav, section, header, ul, li, form, fieldset, article';
+    var ltiSelector = 'div, main, aside, nav, section, header, ul, ol, li, form, fieldset, article';
     var scanRoot = isLti && document.body ? document.body : root;
     var candidates = scanRoot.querySelectorAll(isLti ? (uiSelector + ', ' + ltiSelector) : uiSelector);
 
@@ -411,7 +419,10 @@
           isLightNeutralColor(cs.backgroundColor, isLti ? 0.2 : 0.35, isLti ? 195 : 185)) {
         if (isLti) {
           el.setAttribute('data-vibe-lti-bg', '1');
-          var isNav = el.tagName === 'ASIDE' || el.tagName === 'NAV' || role === 'navigation';
+          var isNav = el.tagName === 'ASIDE' || el.tagName === 'NAV' || role === 'navigation' ||
+                      el.getAttribute('data-testid') === 'question-nav' ||
+                      /question/i.test(el.getAttribute('aria-label') || '') ||
+                      /questionnav|question-nav|drawerlayout__tray/i.test(el.className || '');
           var isRoot = el.id === 'root' || el.id === 'app' || el.tagName === 'MAIN';
           if (isNav) {
             el.style.setProperty('background-color', 'var(--bccards, var(--bcbackground-1, #1C1C1E))', 'important');
@@ -444,10 +455,59 @@
     }
   }
 
+  function syncTinyMceIframes(isDark) {
+    var iframes = document.querySelectorAll('iframe.tox-edit-area__iframe, iframe[id$="_ifr"]');
+    if (!iframes || iframes.length === 0) return;
+
+    var rootCs = window.getComputedStyle(document.documentElement);
+    var bgCol = (rootCs.getPropertyValue('--bccards') || '').trim() || '#141416';
+    var codeBg = (rootCs.getPropertyValue('--bcbackground-2') || '').trim() || '#262629';
+    var txtCol = (rootCs.getPropertyValue('--bctext-0') || '').trim() || '#F4F4F5';
+    var linkCol = (rootCs.getPropertyValue('--bclinks') || '').trim() || '#60A5FA';
+
+    for (var i = 0; i < iframes.length; i++) {
+      var ifr = iframes[i];
+      if (!ifr.getAttribute('data-vibe-tinymce-hooked')) {
+        ifr.setAttribute('data-vibe-tinymce-hooked', '1');
+        ifr.addEventListener('load', function() {
+          var curDark = document.documentElement.getAttribute('data-theme-mode') === 'dark' ||
+                        (document.body && document.body.classList.contains('vibe-theme-dark'));
+          syncTinyMceIframes(curDark);
+        });
+      }
+      try {
+        var doc = ifr.contentDocument || (ifr.contentWindow && ifr.contentWindow.document);
+        if (!doc || !doc.head) continue;
+        var st = doc.getElementById('vibe-tinymce-frame-style');
+        if (!isDark) {
+          if (st) st.remove();
+          continue;
+        }
+        if (!st) {
+          st = doc.createElement('style');
+          st.id = 'vibe-tinymce-frame-style';
+          doc.head.appendChild(st);
+        }
+        st.textContent =
+          'html, body#tinymce, body.mce-content-body { ' +
+            'background: ' + bgCol + ' !important; ' +
+            'background-color: ' + bgCol + ' !important; ' +
+            'color: ' + txtCol + ' !important; ' +
+            'caret-color: ' + txtCol + ' !important; ' +
+          '} ' +
+          'body#tinymce p, body#tinymce li, body#tinymce span, body#tinymce div { color: inherit; } ' +
+          'body#tinymce a { color: ' + linkCol + ' !important; } ' +
+          'body#tinymce pre, body#tinymce code { background: ' + codeBg + ' !important; color: ' + txtCol + ' !important; }';
+      } catch (e) {}
+    }
+  }
+
   // Dynamic contrast auto-adaptor: lifts dark unreadable text in dark mode and darkens pale text in light mode
   function autoAdaptContentContrast(scope) {
     var isDark = document.documentElement.getAttribute('data-theme-mode') === 'dark' ||
                  (document.body && document.body.classList.contains('vibe-theme-dark'));
+
+    syncTinyMceIframes(isDark);
 
     var container = scope || document.getElementById('content') || document.getElementById('main') || document.body;
     if (!container) return;
@@ -697,20 +757,6 @@
   }, true);
 
 
-  function hexToRgba(hex, alpha) {
-    if (!hex) return 'transparent';
-    var cleanHex = hex.replace('#', '').trim();
-    if (cleanHex.length === 3) {
-      cleanHex = cleanHex.split('').map(function(c) { return c + c; }).join('');
-    }
-    var num = parseInt(cleanHex, 16);
-    if (isNaN(num)) return hex;
-    var r = (num >> 16) & 255;
-    var g = (num >> 8) & 255;
-    var b = num & 255;
-    return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + alpha + ')';
-  }
-
   var activeTimeZoneSetting = 'auto';
   try {
     activeTimeZoneSetting = localStorage.getItem('vibe_cached_timezone') || 'auto';
@@ -721,22 +767,22 @@
       return activeTimeZoneSetting;
     }
     try {
-      if (typeof window !== 'undefined' && window.ENV && window.ENV.TIMEZONE) {
-        return window.ENV.TIMEZONE;
-      }
+      var sysTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (sysTz && sysTz !== 'undefined') return null;
     } catch (e) {}
     try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    } catch (e) {
-      return 'UTC';
-    }
+      var domTz = document.documentElement && document.documentElement.getAttribute('data-vibe-canvas-tz');
+      if (domTz) return domTz;
+      var detTz = localStorage.getItem('vibe_detected_canvas_tz');
+      if (detTz) return detTz;
+    } catch (e) {}
+    return null;
   }
 
   function getDatePartsInTz(dateObj) {
     var tz = getActiveTimeZone();
     try {
-      var fmt = new Intl.DateTimeFormat('en-US', {
-        timeZone: tz,
+      var opts = {
         year: 'numeric',
         month: 'numeric',
         day: 'numeric',
@@ -744,7 +790,9 @@
         hour: 'numeric',
         minute: 'numeric',
         hour12: false
-      });
+      };
+      if (tz) opts.timeZone = tz;
+      var fmt = new Intl.DateTimeFormat('en-US', opts);
       var parts = fmt.formatToParts(dateObj);
       var out = { year: dateObj.getFullYear(), month: dateObj.getMonth(), day: dateObj.getDate(), weekday: '', hour: dateObj.getHours(), minute: dateObj.getMinutes() };
       for (var i = 0; i < parts.length; i++) {
@@ -774,13 +822,11 @@
   }
 
   function formatTimeInTz(dateObj) {
+    var tz = getActiveTimeZone();
     try {
-      return dateObj.toLocaleTimeString('en-US', {
-        timeZone: getActiveTimeZone(),
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true
-      });
+      var opts = { hour: 'numeric', minute: '2-digit', hour12: true };
+      if (tz) opts.timeZone = tz;
+      return dateObj.toLocaleTimeString('en-US', opts);
     } catch (e) {
       var hours = dateObj.getHours();
       var minutes = dateObj.getMinutes();
@@ -1479,7 +1525,30 @@
 
     safeStorageGet(['course_nicknames', 'course_images'], function(res) {
       var nicknames = (res && res.course_nicknames) || {};
-      var courseImages = (res && res.course_images) || {};
+      var courseImages = Object.assign({}, (res && res.course_images) || {});
+      // One-time seed of bundled funny meme images for user's courses if unset
+      try {
+        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL) {
+          var defaultMemes = {
+            c_15674: chrome.runtime.getURL('assets/memes/math251.png'),
+            c_17630: chrome.runtime.getURL('assets/memes/stat285.png'),
+            c_16796: chrome.runtime.getURL('assets/memes/data260.png'),
+            c_17679: chrome.runtime.getURL('assets/memes/hist135w.png')
+          };
+          var seededChanged = false;
+          var seedFlag = localStorage.getItem('vibe_memes_seeded_v1');
+          if (!seedFlag) {
+            Object.keys(defaultMemes).forEach(function(k) {
+              if (!courseImages[k]) {
+                courseImages[k] = defaultMemes[k];
+                seededChanged = true;
+              }
+            });
+            localStorage.setItem('vibe_memes_seeded_v1', '1');
+            if (seededChanged) safeStorageSet({ course_images: courseImages });
+          }
+        }
+      } catch (e) {}
       discoverAndSaveCourses(cards, nicknames);
       renderDashboardCards(cards, presetId, nicknames, courseImages);
       renderGpaSchoolCard(presetId);
@@ -1514,6 +1583,13 @@
         if (subject) canvasCourseIdMap[subject] = cid;
         try {
           localStorage.setItem('vibe_canvas_course_id_map', JSON.stringify(canvasCourseIdMap));
+          var nameById = JSON.parse(localStorage.getItem('vibe_course_names_by_id') || '{}');
+          var rawCardTitle = (card.querySelector('.ic-DashboardCard__header-title') ? card.querySelector('.ic-DashboardCard__header-title').textContent : '') || (card.getAttribute('aria-label') || '');
+          var bestLabel = (codeClean || rawCardTitle || '').trim();
+          if (bestLabel && bestLabel.toUpperCase() !== 'COURSE') {
+            nameById[String(cid)] = bestLabel;
+            localStorage.setItem('vibe_course_names_by_id', JSON.stringify(nameById));
+          }
         } catch (e) {}
       }
 
@@ -2105,23 +2181,30 @@
       .catch(function() { callback(cachedCourseScores || []); });
   }
 
-  function calculateGPA(courses, scaleKey, pastGpa, pastCredits, customScaleData) {
-    var total = 0, count = 0;
+  function calculateGPA(courses, scaleKey, pastGpa, pastCredits, customScaleData, courseCredits) {
+    var weightedTotal = 0, totalCredits = 0, count = 0;
     var breakdown = [];
     for (var i = 0; i < courses.length; i++) {
       var c = courses[i];
       if (c.score === null || c.score === undefined || c.score === 0) continue;
+      var hasExplicitCredits = courseCredits && parseFloat(courseCredits[String(c.id)]) > 0;
+      var isNonCreditCourse = /\bco-?op\b|\borientation\b/i.test((c.name || '') + ' ' + (c.code || ''));
+      if (isNonCreditCourse && !hasExplicitCredits) continue;
       var info = pctToGpa(c.score, scaleKey, customScaleData);
-      total += info.gpa;
+      var crVal = hasExplicitCredits
+        ? parseFloat(courseCredits[String(c.id)])
+        : 3;
+      weightedTotal += info.gpa * crVal;
+      totalCredits += crVal;
       count++;
-      breakdown.push({ name: c.name, code: c.code, score: c.score, gpa: info.gpa, letter: info.letter, id: c.id });
+      breakdown.push({ name: c.name, code: c.code, score: c.score, gpa: info.gpa, letter: info.letter, id: c.id, credits: crVal });
     }
-    var semGpa = count > 0 ? (total / count) : null;
+    var semGpa = totalCredits > 0 ? (weightedTotal / totalCredits) : null;
     var cumGpa = semGpa;
-    if (pastGpa !== null && pastGpa !== undefined && pastCredits > 0 && count > 0) {
-      cumGpa = ((pastGpa * pastCredits) + total) / (pastCredits + count);
+    if (pastGpa !== null && pastGpa !== undefined && pastCredits > 0 && totalCredits > 0) {
+      cumGpa = ((pastGpa * pastCredits) + weightedTotal) / (pastCredits + totalCredits);
     }
-    return { semGpa: semGpa, cumGpa: cumGpa, breakdown: breakdown, count: count };
+    return { semGpa: semGpa, cumGpa: cumGpa, breakdown: breakdown, count: count, totalCredits: totalCredits };
   }
 
   function attachGpaCardGuard(card, container) {
@@ -2151,7 +2234,7 @@
     var container = document.querySelector('.ic-DashboardCard__box__container');
     if (!container) return;
 
-    safeStorageGet(['vibe_show_gpa', 'vibe_gpa_bg_color', 'vibe_gpa_scale', 'vibe_gpa_custom_scale', 'vibe_gpa_past_gpa', 'vibe_gpa_past_credits', 'vibe_gpa_mode', 'vibe_gpa_excluded_courses', 'course_nicknames'], function(res) {
+    safeStorageGet(['vibe_show_gpa', 'vibe_gpa_bg_color', 'vibe_gpa_scale', 'vibe_gpa_custom_scale', 'vibe_gpa_past_gpa', 'vibe_gpa_past_credits', 'vibe_gpa_mode', 'vibe_gpa_excluded_courses', 'vibe_gpa_course_credits', 'course_nicknames'], function(res) {
       var nicknames = (res && res.course_nicknames) || {};
       var showGpa = (res && res.vibe_show_gpa !== undefined) ? !!res.vibe_show_gpa : true;
       var existing = document.getElementById('vibe-gpa-school-card');
@@ -2198,12 +2281,15 @@
       var excludedIds = Array.isArray(res && res.vibe_gpa_excluded_courses)
         ? res.vibe_gpa_excluded_courses.map(String)
         : [];
+      var courseCreditsMap = (res && res.vibe_gpa_course_credits && typeof res.vibe_gpa_course_credits === 'object')
+        ? res.vibe_gpa_course_credits
+        : {};
 
       fetchCourseGrades(function(courses) {
         var includedCourses = courses.filter(function(c) {
           return excludedIds.indexOf(String(c.id)) === -1;
         });
-        var result = calculateGPA(includedCourses, scaleKey, pastGpa, pastCredits, customScaleData);
+        var result = calculateGPA(includedCourses, scaleKey, pastGpa, pastCredits, customScaleData, courseCreditsMap);
         var displayGpa = (mode === 'cumulative' && result.cumGpa !== null) ? result.cumGpa : result.semGpa;
         var gpaStr = displayGpa !== null ? displayGpa.toFixed(2) : '—';
         var modeLabel = mode === 'cumulative' ? 'Cumulative' : 'Semester';
@@ -2323,12 +2409,16 @@
             var cNick = (nicknames && (nicknames['c_' + cItem.id] || nicknames[cItem.id] || nicknames[cClean] || nicknames[cItem.code])) || null;
             var cLabel = cNick || cItem.code || cItem.name;
             var cScoreStr = (typeof cItem.score === 'number' && !isNaN(cItem.score)) ? (cItem.score.toFixed(1) + '%') : '—';
+            var cCredVal = (courseCreditsMap[cIdStr] && parseFloat(courseCreditsMap[cIdStr]) > 0) ? parseFloat(courseCreditsMap[cIdStr]) : 3;
             coursesChecklistHtml +=
-              '<label class="vibe-gpa-course-item" title="' + escapeHtml(cItem.name) + '">' +
-                '<input type="checkbox" class="vibe-gpa-course-cb" data-course-id="' + escapeHtml(cIdStr) + '"' + (isChecked ? ' checked' : '') + '>' +
-                '<span class="vibe-gpa-course-item-name">' + escapeHtml(cLabel) + '</span>' +
+              '<div class="vibe-gpa-course-item" title="' + escapeHtml(cItem.name) + '">' +
+                '<label class="vibe-gpa-course-check-wrap">' +
+                  '<input type="checkbox" class="vibe-gpa-course-cb" data-course-id="' + escapeHtml(cIdStr) + '"' + (isChecked ? ' checked' : '') + '>' +
+                  '<span class="vibe-gpa-course-item-name">' + escapeHtml(cLabel) + '</span>' +
+                '</label>' +
                 '<span class="vibe-gpa-course-item-score">' + cScoreStr + '</span>' +
-              '</label>';
+                '<input type="number" class="vibe-gpa-course-credits" data-course-id="' + escapeHtml(cIdStr) + '" min="0.5" max="12" step="0.5" value="' + cCredVal + '" title="Credit weight">' +
+              '</div>';
           }
         }
 
@@ -2590,6 +2680,17 @@
             });
             toSave.vibe_gpa_excluded_courses = newExcluded;
 
+            var creditInputs = modalBackdrop.querySelectorAll('.vibe-gpa-course-credits');
+            var newCreditsMap = {};
+            creditInputs.forEach(function(inp) {
+              var cid = inp.getAttribute('data-course-id');
+              var val = parseFloat(inp.value);
+              if (cid && !isNaN(val) && val > 0) {
+                newCreditsMap[cid] = val;
+              }
+            });
+            toSave.vibe_gpa_course_credits = newCreditsMap;
+
             safeStorageSet(toSave, function() {
               closeModal();
               cachedCourseScores = null; // force refresh
@@ -2846,12 +2947,35 @@
     }
   }
 
-  function saveDismissedTask(key) {
+  var debouncedCloudSyncTimer = null;
+  function scheduleDebouncedCloudSync() {
+    if (isSubframe || typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) return;
+    if (debouncedCloudSyncTimer) clearTimeout(debouncedCloudSyncTimer);
+    debouncedCloudSyncTimer = setTimeout(async function() {
+      debouncedCloudSyncTimer = null;
+      try {
+        var map = getManuallyCompletedTasks();
+        chrome.runtime.sendMessage({ type: 'VIBE_PUSH_DONE_IDS', doneIds: Object.keys(map) }, function() {
+          void chrome.runtime.lastError;
+        });
+        var payload = await buildCanvasSyncPayload();
+        chrome.runtime.sendMessage({ type: 'VIBE_AUTO_SYNC', force: true, payload: payload }, function(resp) {
+          void chrome.runtime.lastError;
+          if (resp && resp.ok) {
+            try { localStorage.setItem('vibe_last_phone_autosync', String(Date.now())); } catch (e) {}
+          }
+        });
+      } catch (e) {}
+    }, 5000);
+  }
+
+  function saveDismissedTask(key, skipSync) {
     if (!key) return;
     try {
       var map = getDismissedTasks();
       map[key] = Date.now();
       localStorage.setItem('vibe_dismissed_tasks_v2', JSON.stringify(map));
+      if (!skipSync) scheduleDebouncedCloudSync();
     } catch (e) {}
   }
 
@@ -2890,6 +3014,16 @@
       map[k] = compEntry;
       localStorage.setItem('vibe_completed_tasks_v1', JSON.stringify(map));
 
+      // Push completed IDs to Cloudflare /done immediately + schedule full sync after 5s idle
+      try {
+        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+          chrome.runtime.sendMessage({ type: 'VIBE_PUSH_DONE_IDS', doneIds: Object.keys(map) }, function() {
+            void chrome.runtime.lastError;
+          });
+        }
+      } catch (e) {}
+      scheduleDebouncedCloudSync();
+
       // Also mark as dismissed from upcoming tasks
       saveDismissedTask(k);
 
@@ -2921,6 +3055,14 @@
       var map = getManuallyCompletedTasks();
       delete map[key];
       localStorage.setItem('vibe_completed_tasks_v1', JSON.stringify(map));
+      try {
+        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+          chrome.runtime.sendMessage({ type: 'VIBE_PUSH_DONE_IDS', doneIds: Object.keys(map) }, function() {
+            void chrome.runtime.lastError;
+          });
+        }
+      } catch (e) {}
+      scheduleDebouncedCloudSync();
       lastGradedFetchTime = 0;
       if (Array.isArray(cachedGradedItems)) {
         cachedGradedItems = cachedGradedItems.filter(function(x) { return x.key !== key; });
@@ -2937,21 +3079,13 @@
     }
   }
 
-  function saveDismissedGraded(key) {
-    if (!key) return;
-    try {
-      var map = getDismissedGraded();
-      map[key] = Date.now();
-      localStorage.setItem('vibe_dismissed_graded_v1', JSON.stringify(map));
-    } catch (e) {}
-  }
-
   function unDismissTask(key) {
     if (!key) return;
     try {
       var map = getDismissedTasks();
       delete map[key];
       localStorage.setItem('vibe_dismissed_tasks_v2', JSON.stringify(map));
+      scheduleDebouncedCloudSync();
     } catch (e) {}
   }
 
@@ -2964,8 +3098,111 @@
     } catch (e) {}
   }
 
+  var pendingRestoreFlights = {};
+
+  function flipOpenSpaceBelow(destRow, shiftPx, delayMs) {
+    if (!destRow || !shiftPx || typeof HTMLElement.prototype.animate !== 'function') return;
+    var listRoot = destRow.closest('#vibe-graded-card-list, #vibe-todo-card-list');
+    if (!listRoot) return;
+    var rootRect = listRoot.getBoundingClientRect();
+    var allNodes = listRoot.querySelectorAll('.vibe-minimal-row, .vibe-minimal-day-section');
+    var destTop = destRow.getBoundingClientRect().top;
+    var shifted = 0;
+    for (var i = 0; i < allNodes.length && shifted < 10; i++) {
+      var n = allNodes[i];
+      if (n === destRow || n.contains(destRow)) continue;
+      // If a section is strictly below destRow's section, shift the section itself instead of individual rows
+      if (n.classList.contains('vibe-minimal-row') && n.closest('.vibe-minimal-day-section') !== destRow.closest('.vibe-minimal-day-section')) {
+        continue;
+      }
+      var nr = n.getBoundingClientRect();
+      if (nr.top > destTop + 2 && nr.top < rootRect.bottom + shiftPx) {
+        n.animate([
+          { transform: 'translate3d(0, ' + (-shiftPx) + 'px, 0)' },
+          { transform: 'translate3d(0, 0, 0)' }
+        ], {
+          duration: 300,
+          delay: delayMs || 0,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+        });
+        shifted++;
+      }
+    }
+  }
+
+  function flyRowBetweenLists(fromRect, destRow, ghostHtml, delayMs) {
+    if (!destRow) return;
+    var prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced || !fromRect || !fromRect.width || !fromRect.height || typeof HTMLElement.prototype.animate !== 'function') {
+      return;
+    }
+    var delay = delayMs || 0;
+    // Measure final destination geometry ONCE (zero layout reflow during animation!)
+    var toRect = destRow.getBoundingClientRect();
+    if (!toRect || !toRect.width || !toRect.height) return;
+
+    // Hide real row until the flying ghost settles down into it
+    destRow.style.setProperty('opacity', '0', 'important');
+    // GPU-only FLIP: smoothly part rows below destRow to open up the slot
+    flipOpenSpaceBelow(destRow, Math.round(toRect.height + 6), delay);
+
+    var ghost = document.createElement('div');
+    ghost.className = 'vibe-fly-ghost';
+    ghost.innerHTML = ghostHtml || destRow.innerHTML;
+    ghost.style.left = fromRect.left + 'px';
+    ghost.style.top = fromRect.top + 'px';
+    ghost.style.width = fromRect.width + 'px';
+    ghost.style.height = fromRect.height + 'px';
+    document.body.appendChild(ghost);
+
+    var dx = toRect.left - fromRect.left;
+    var dy = toRect.top - fromRect.top;
+    var scaleX = toRect.width / Math.max(1, fromRect.width);
+    var liftScaleX = (1.035 * (0.5 + 0.5 * scaleX)).toFixed(3);
+    var settleScaleX = (0.992 * scaleX).toFixed(3);
+
+    // 4-stage tactile physics: pick up -> glide arc -> cushion put-down -> rest
+    var anim = ghost.animate([
+      { transform: 'translate3d(0px, 0px, 0) scale(1)', opacity: 0.98, offset: 0 },
+      { transform: 'translate3d(' + (dx * 0.18).toFixed(1) + 'px, ' + (dy * 0.18 - 6).toFixed(1) + 'px, 0) scale(' + liftScaleX + ', 1.035)', opacity: 1, offset: 0.18 },
+      { transform: 'translate3d(' + (dx * 0.96).toFixed(1) + 'px, ' + (dy * 0.96 - 3).toFixed(1) + 'px, 0) scale(' + (1.02 * scaleX).toFixed(3) + ', 1.02)', opacity: 1, offset: 0.74 },
+      { transform: 'translate3d(' + dx.toFixed(1) + 'px, ' + (dy + 1.5).toFixed(1) + 'px, 0) scale(' + settleScaleX + ', 0.988)', opacity: 1, offset: 0.89 },
+      { transform: 'translate3d(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px, 0) scale(' + scaleX.toFixed(3) + ', 1)', opacity: 1, offset: 1 }
+    ], {
+      duration: 420,
+      delay: delay,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      fill: 'forwards'
+    });
+    function finishLanding() {
+      destRow.style.removeProperty('opacity');
+      if (ghost.parentNode) ghost.remove();
+    }
+    anim.onfinish = finishLanding;
+    anim.oncancel = finishLanding;
+  }
+
   function restoreAllDismissedItems(presetId) {
+    // Capture source rects of manually completed items in Completed so they fly diagonally back to Tasks!
+    pendingRestoreFlights = {};
     try {
+      var manualMap = getManuallyCompletedTasks();
+      var gradListEl = document.getElementById('vibe-graded-card-list');
+      if (gradListEl) {
+        var gRows = gradListEl.querySelectorAll('.vibe-minimal-row[data-key]');
+        var staggerIdx = 0;
+        for (var i = 0; i < gRows.length; i++) {
+          var gr = gRows[i];
+          var gk = gr.getAttribute('data-key');
+          if (gk && (manualMap[gk] || gr.querySelector('.vibe-check-manual'))) {
+            var r = gr.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) {
+              pendingRestoreFlights[gk] = { rect: r, html: gr.innerHTML, delay: Math.min(staggerIdx * 45, 220) };
+              staggerIdx++;
+            }
+          }
+        }
+      }
       localStorage.removeItem('vibe_dismissed_tasks_v2');
       localStorage.removeItem('vibe_dismissed_graded_v1');
       localStorage.removeItem('vibe_completed_tasks_v1');
@@ -2982,6 +3219,14 @@
           vibe_dismissed_graded: {}
         });
       }
+      try {
+        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+          chrome.runtime.sendMessage({ type: 'VIBE_PUSH_DONE_IDS', doneIds: [] }, function() {
+            void chrome.runtime.lastError;
+          });
+        }
+      } catch (e) {}
+      scheduleDebouncedCloudSync();
     } catch (e) {}
     cachedPlannerItems = null;
     lastPlannerFetchTime = 0;
@@ -3145,39 +3390,9 @@
       .trim();
   }
 
-  function getTodoItemIconSvg(item) {
-    var isQuizOrExam = (item.type === 'quiz') || /quiz|exam|midterm|final\s*test|assessment/i.test(item.title);
-    if (item.isOpenCard) {
-      return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>';
-    }
-    if (item.type === 'announcement') {
-      return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>';
-    }
-    if (isQuizOrExam) {
-      return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFD60A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>';
-    }
-    if (item.type === 'event') {
-      return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>';
-    }
-    if (item.type === 'discussion') {
-      return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>';
-    }
-    return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>';
-  }
-
   function getActiveCourseId() {
     var m = (location.pathname || '').match(/\/courses\/(\d+)/);
     return m ? m[1] : null;
-  }
-
-  function getGradedItemIconSvg(statusType) {
-    if (statusType === 'graded') {
-      return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#30D158" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>';
-    }
-    if (statusType === 'submitted') {
-      return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#DFB147" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>';
-    }
-    return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#0A84FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>';
   }
 
   function formatCardTime(dateObj, item) {
@@ -3299,6 +3514,22 @@
 
         cachedPlannerItems = parsed;
         lastPlannerFetchTime = Date.now();
+        if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+          var serializable = parsed.map(function(p) {
+            return {
+              id: p.id,
+              key: p.key,
+              type: p.type,
+              plannableType: p.plannableType,
+              title: p.title,
+              course: p.course,
+              href: p.href,
+              points: p.points,
+              dateISO: (p.dateObj && !isNaN(new Date(p.dateObj).getTime())) ? new Date(p.dateObj).toISOString() : (p.dateISO || null)
+            };
+          });
+          chrome.storage.local.set({ vibe_cached_tasks: serializable });
+        }
         renderUrgentCourseBadges(document.querySelectorAll('.ic-DashboardCard, [data-testid="draggable-card"]'), parsed);
         if (callback) callback(parsed);
 
@@ -3522,6 +3753,30 @@
       merged.push(dItem);
     }
 
+    var customTasks = getCustomTasks();
+    var dismissedMap = getDismissedTasks();
+    for (var ctIdx = 0; ctIdx < customTasks.length; ctIdx++) {
+      var ct = customTasks[ctIdx];
+      if (!ct || !ct.title || !ct.key || dismissedMap[ct.key]) continue;
+      var ctDate = parseCustomTaskDate(ct.date, ct.time);
+      var ctDateLabel = formatCustomTaskLabel(ctDate, ct.date, ct.time);
+      merged.push({
+        key: ct.key,
+        id: ct.key,
+        title: ct.title,
+        course: 'Personal',
+        courseId: null,
+        type: 'assignment',
+        href: '#',
+        dateObj: ctDate,
+        dueDateObj: ctDate,
+        dateStr: ctDateLabel,
+        customDate: ct.date || '',
+        customTime: ct.time || '23:59',
+        isCustomTask: true
+      });
+    }
+
     merged.sort(function(a, b) {
       var timeA = a.dateObj ? a.dateObj.getTime() : 9999999999999;
       var timeB = b.dateObj ? b.dateObj.getTime() : 9999999999999;
@@ -3540,6 +3795,14 @@
       if (m) cId = m[1];
     }
     var txt = (rawText || '').trim();
+    if ((!txt || txt.toUpperCase() === 'COURSE') && cId) {
+      try {
+        var nameByIdMap = JSON.parse(localStorage.getItem('vibe_course_names_by_id') || '{}');
+        if (nameByIdMap && nameByIdMap[cId]) {
+          txt = String(nameByIdMap[cId]).trim();
+        }
+      } catch (e) {}
+    }
 
     // 1. FIRST PRIORITY: User custom nicknames from storage or card edits!
     if (nicknames) {
@@ -3547,15 +3810,15 @@
       if (cId && nicknames['id_' + cId]) return nicknames['id_' + cId];
       if (cId && nicknames['code_' + cId]) return nicknames['code_' + cId];
 
-      var codeMatchUser = txt.match(/\b([A-Z]{2,6}\s*\d{2,4}[A-Z]?)\b/i);
+      var codeMatchUser = txt.match(/\b([A-Z]{2,6}(?:-[A-Z]{2,4})?\s*\d{2,4}[A-Z]?)\b/i);
       if (codeMatchUser) {
         var cleanCodeUser = codeMatchUser[1].replace(/\s+/g, '').toUpperCase();
         if (nicknames['code_' + cleanCodeUser]) return nicknames['code_' + cleanCodeUser];
       }
     }
 
-    // 2. Automatic Course Code Extraction (e.g. "MATH 251", "CS 101", "BIOL 111")
-    var codeMatch = txt.match(/\b([A-Z]{2,6}\s*\d{2,4}[A-Z]?)\b/i);
+    // 2. Automatic Course Code Extraction (e.g. "MATH 251", "CO-OP 101", "CS 101", "BIOL 111")
+    var codeMatch = txt.match(/\b([A-Z]{2,6}(?:-[A-Z]{2,4})?\s*\d{2,4}[A-Z]?)\b/i);
     if (codeMatch) {
       return codeMatch[1].toUpperCase();
     }
@@ -3641,7 +3904,7 @@
       var m = ('0' + (dp.month + 1)).slice(-2);
       var dayNum = ('0' + dp.day).slice(-2);
       var groupKey = y + '-' + m + '-' + dayNum;
-      if (groupKey < todayKey) {
+      if (groupKey < todayKey && !item.isCustomTask) {
         continue;
       }
       var headerInfo = formatDayGroupHeader(d);
@@ -4086,6 +4349,50 @@
     });
   }
 
+  function hydrateSidebarCache() {
+    try {
+      if (!cachedPlannerItems) {
+        var rawUp = localStorage.getItem('vibe_cached_upcoming_v1');
+        if (rawUp) {
+          var parsedUp = JSON.parse(rawUp);
+          if (Array.isArray(parsedUp)) {
+            cachedPlannerItems = parsedUp.map(function(it) {
+              if (it && it.dateObj) it.dateObj = new Date(it.dateObj);
+              if (it && it.dueDateObj) it.dueDateObj = new Date(it.dueDateObj);
+              return it;
+            });
+          }
+        }
+      }
+      if (!cachedGradedItems) {
+        var rawGr = localStorage.getItem('vibe_cached_graded_v1');
+        if (rawGr) {
+          var parsedGr = JSON.parse(rawGr);
+          if (Array.isArray(parsedGr)) {
+            cachedGradedItems = parsedGr.map(function(it) {
+              if (it && it.dateObj) it.dateObj = new Date(it.dateObj);
+              if (it && it.dueDateObj) it.dueDateObj = new Date(it.dueDateObj);
+              if (it && it.gradedDateObj) it.gradedDateObj = new Date(it.gradedDateObj);
+              if (it && it.submittedDateObj) it.submittedDateObj = new Date(it.submittedDateObj);
+              return it;
+            });
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
+  function persistSidebarCache(upcomingItems, gradedItems) {
+    try {
+      if (Array.isArray(upcomingItems)) {
+        localStorage.setItem('vibe_cached_upcoming_v1', JSON.stringify(upcomingItems.slice(0, 60)));
+      }
+      if (Array.isArray(gradedItems)) {
+        localStorage.setItem('vibe_cached_graded_v1', JSON.stringify(gradedItems.slice(0, 80)));
+      }
+    } catch (e) {}
+  }
+
   function initTodoReformatter(presetId) {
     // Only mount tasks/completed sidebar duo on Dashboard and Course Home pages
     // Never inject on quizzes, submissions, assignments, grades, speedgrader, or modules
@@ -4101,6 +4408,7 @@
     if (!rightSide) return;
 
     hideNativeTodoList(rightSide);
+    hydrateSidebarCache();
 
     var duoContainer = document.getElementById('vibe-side-duo');
     if (!duoContainer || !rightSide.contains(duoContainer)) {
@@ -4114,33 +4422,646 @@
     }
 
     if (!duoContainer.querySelector('#vibe-todo-widget') || !duoContainer.querySelector('#vibe-graded-widget')) {
-      renderReformattedWidget(duoContainer, cachedPlannerItems || [], cachedGradedItems || [], presetId);
+      var instantUp = mergeUpcomingItems(cachedPlannerItems || [], [], cachedGradedItems || []);
+      renderReformattedWidget(duoContainer, instantUp, cachedGradedItems || [], presetId);
     }
 
     if (isRenderingWidget) return;
     isRenderingWidget = true;
 
-    fetchPlannerItems(15, function(plannerItems) {
+    // Run planner + graded fetches IN PARALLEL (was sequential)
+    var latestPlanner = cachedPlannerItems || [];
+    var latestGraded = cachedGradedItems || [];
+    var pendingCount = 2;
+
+    function renderMergedNow() {
       try {
         var domItems = harvestNativeTodoAndEvents();
-
-        fetchGradedAndSubmittedItems(presetId, function(gradedItems) {
-          try {
-            var upcomingItems = mergeUpcomingItems(plannerItems, domItems, gradedItems);
-            renderUrgentCourseBadges(document.querySelectorAll('.ic-DashboardCard, [data-testid="draggable-card"]'), upcomingItems);
-            hideNativeTodoList(rightSide);
-            renderReformattedWidget(duoContainer, upcomingItems, gradedItems, presetId);
-          } catch(e) {
-            console.error('[CanvasCustomizer] Error rendering widgets:', e);
-          } finally {
-            isRenderingWidget = false;
-          }
-        });
-      } catch(e) {
-        console.error('[CanvasCustomizer] Error processing items:', e);
-        isRenderingWidget = false;
+        var upcomingItems = mergeUpcomingItems(latestPlanner, domItems, latestGraded);
+        renderUrgentCourseBadges(document.querySelectorAll('.ic-DashboardCard, [data-testid="draggable-card"]'), upcomingItems);
+        hideNativeTodoList(rightSide);
+        renderReformattedWidget(duoContainer, upcomingItems, latestGraded, presetId);
+        persistSidebarCache(latestPlanner, latestGraded);
+      } catch (e) {
+        console.error('[CanvasCustomizer] Error rendering widgets:', e);
       }
+      pendingCount--;
+      if (pendingCount <= 0) isRenderingWidget = false;
+    }
+
+    fetchPlannerItems(15, function(plannerItems) {
+      latestPlanner = plannerItems || [];
+      renderMergedNow();
     });
+    fetchGradedAndSubmittedItems(presetId, function(gradedItems) {
+      latestGraded = gradedItems || [];
+      renderMergedNow();
+    });
+  }
+
+  function getCustomTasks() {
+    try {
+      var raw = localStorage.getItem('vibe_custom_tasks');
+      var arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveCustomTasks(list) {
+    var clean = Array.isArray(list) ? list : [];
+    try { localStorage.setItem('vibe_custom_tasks', JSON.stringify(clean)); } catch (e) {}
+    safeStorageSet({ vibe_custom_tasks: clean });
+  }
+
+  function parseCustomTaskDate(dateStr, timeStr) {
+    var hh = 23;
+    var mm = 59;
+    if (timeStr && /^\d{1,2}:\d{2}$/.test(timeStr)) {
+      var tPts = timeStr.split(':');
+      hh = Math.max(0, Math.min(23, parseInt(tPts[0], 10)));
+      mm = Math.max(0, Math.min(59, parseInt(tPts[1], 10)));
+    }
+    if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      var pts = dateStr.split('-');
+      return new Date(parseInt(pts[0], 10), parseInt(pts[1], 10) - 1, parseInt(pts[2], 10), hh, mm, 0);
+    }
+    var now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0);
+  }
+
+  function formatCustomTaskLabel(dt, dateStr, timeStr) {
+    if (!dt || isNaN(dt.getTime())) return dateStr || 'Today';
+    var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var h = dt.getHours();
+    var m = dt.getMinutes();
+    var ampm = h >= 12 ? 'PM' : 'AM';
+    var h12 = h % 12 || 12;
+    var timeLabel = h12 + ':' + (m < 10 ? '0' + m : m) + ' ' + ampm;
+    return months[dt.getMonth()] + ' ' + dt.getDate() + ', ' + timeLabel;
+  }
+
+  function toLocalYmd(d) {
+    var y = d.getFullYear();
+    var m = d.getMonth() + 1;
+    var day = d.getDate();
+    return y + '-' + (m < 10 ? '0' + m : m) + '-' + (day < 10 ? '0' + day : day);
+  }
+
+  function getCanonicalNoteKey(itemOrHref) {
+    var href = '';
+    if (typeof itemOrHref === 'string') {
+      href = itemOrHref;
+    } else if (itemOrHref && typeof itemOrHref === 'object') {
+      href = itemOrHref.href || itemOrHref.html_url || '';
+    }
+    if (href && href !== '#') {
+      try {
+        var u = new URL(href, window.location.origin);
+        var m = u.pathname.match(/\/courses\/(\d+)\/(assignments|quizzes|discussion_topics)\/(\d+)/i);
+        if (m) return 'course_' + m[1] + '_' + m[2].toLowerCase() + '_' + m[3];
+      } catch (e) {}
+    }
+    if (itemOrHref && typeof itemOrHref === 'object') {
+      return String(itemOrHref.key || itemOrHref.id || itemOrHref.href || itemOrHref.title || '');
+    }
+    return String(itemOrHref || '');
+  }
+
+  function getAssignmentNotes() {
+    try {
+      var raw = localStorage.getItem('vibe_assignment_notes');
+      var map = raw ? JSON.parse(raw) : {};
+      return (map && typeof map === 'object') ? map : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function getNoteForItem(itemOrHref) {
+    var map = getAssignmentNotes();
+    var canon = getCanonicalNoteKey(itemOrHref);
+    if (canon && map[canon]) return map[canon];
+    if (itemOrHref && typeof itemOrHref === 'object') {
+      var legacy = String(itemOrHref.key || itemOrHref.id || itemOrHref.href || itemOrHref.title || '');
+      if (legacy && legacy !== canon && map[legacy]) {
+        var migrated = map[legacy];
+        if (canon) {
+          map[canon] = migrated;
+          delete map[legacy];
+          try { localStorage.setItem('vibe_assignment_notes', JSON.stringify(map)); } catch (e) {}
+          safeStorageSet({ vibe_assignment_notes: map });
+        }
+        return migrated;
+      }
+    }
+    return '';
+  }
+
+  function saveAssignmentNote(noteKey, text, legacyKey) {
+    if (!noteKey) return;
+    var map = getAssignmentNotes();
+    var clean = (text || '').trim();
+    if (clean) map[noteKey] = clean;
+    else delete map[noteKey];
+    if (legacyKey && legacyKey !== noteKey && map[legacyKey] !== undefined) {
+      delete map[legacyKey];
+    }
+    try { localStorage.setItem('vibe_assignment_notes', JSON.stringify(map)); } catch (e) {}
+    safeStorageSet({ vibe_assignment_notes: map });
+  }
+
+  function mountAssignmentPageNoteCard() {
+    var pathMatch = window.location.pathname.match(/\/courses\/(\d+)\/(assignments|quizzes|discussion_topics)\/(\d+)/i);
+    if (!pathMatch) return;
+    var contentEl = document.getElementById('content');
+    if (!contentEl) return;
+
+    var canonKey = 'course_' + pathMatch[1] + '_' + pathMatch[2].toLowerCase() + '_' + pathMatch[3];
+    var existing = document.getElementById('vibe-page-note-card');
+    if (existing && existing.getAttribute('data-note-key') === canonKey) return;
+    if (existing) existing.remove();
+
+    var currentNote = getNoteForItem(window.location.href);
+    var card = document.createElement('div');
+    card.id = 'vibe-page-note-card';
+    card.setAttribute('data-note-key', canonKey);
+    card.innerHTML =
+      '<div class="vibe-page-note-head">' +
+        '<span class="vibe-page-note-label">' +
+          '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>' +
+          'Personal Note' +
+        '</span>' +
+        '<span class="vibe-page-note-status" id="vibe-page-note-status">' + (currentNote ? 'Saved' : 'Synced with Dashboard') + '</span>' +
+      '</div>' +
+      '<textarea id="vibe-page-note-input" class="vibe-page-note-input" placeholder="Jot a quick note for this assignment (Enter to save, Shift+Enter for new line)..." maxlength="500">' + escapeHtml(currentNote) + '</textarea>' +
+      '<div class="vibe-page-note-foot">' +
+        '<span class="vibe-page-note-hint">Shows in your Dashboard Tasks &amp; Completed sidebar</span>' +
+        '<div class="vibe-page-note-btns">' +
+          '<button type="button" class="vibe-gpa-btn-secondary" id="vibe-page-note-clear" style="' + (currentNote ? '' : 'display:none;') + '">Clear</button>' +
+          '<button type="button" class="vibe-gpa-btn-primary" id="vibe-page-note-save">Save Note</button>' +
+        '</div>' +
+      '</div>';
+
+    // Insert as direct first child of #content (outside React root tree to avoid reconciliation conflicts)
+    contentEl.insertBefore(card, contentEl.firstChild);
+
+    var input = card.querySelector('#vibe-page-note-input');
+    var status = card.querySelector('#vibe-page-note-status');
+    var saveBtn = card.querySelector('#vibe-page-note-save');
+    var clearBtn = card.querySelector('#vibe-page-note-clear');
+
+    function doSave() {
+      var val = input ? input.value.trim() : '';
+      saveAssignmentNote(canonKey, val);
+      if (status) status.textContent = val ? 'Saved ✓' : 'Cleared';
+      if (clearBtn) clearBtn.style.display = val ? '' : 'none';
+    }
+
+    if (saveBtn) saveBtn.addEventListener('click', doSave);
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function() {
+        if (input) input.value = '';
+        doSave();
+      });
+    }
+    if (input) {
+      input.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          doSave();
+        }
+      });
+    }
+  }
+
+  function openQuickNoteModal(item, rowEl) {
+    var existing = document.getElementById('vibe-quick-note-backdrop');
+    if (existing) existing.remove();
+
+    var noteKey = getCanonicalNoteKey(item);
+    var legacyKey = String((item && (item.key || item.id || item.href || item.title)) || '');
+    if (!noteKey) return;
+    var currentNote = getNoteForItem(item);
+
+    var backdrop = document.createElement('div');
+    backdrop.id = 'vibe-quick-note-backdrop';
+    backdrop.className = 'vibe-qs-backdrop';
+    backdrop.innerHTML =
+      '<div class="vibe-qs-box vibe-task-modal-box" role="dialog" aria-label="Assignment Note">' +
+        '<div class="vibe-task-modal-header">' +
+          '<span class="vibe-task-modal-title">' + escapeHtml((item && item.title) || 'Assignment Note') + '</span>' +
+          '<button type="button" class="vibe-task-modal-close" id="vibe-note-close" title="Close">×</button>' +
+        '</div>' +
+        '<form id="vibe-note-form" class="vibe-task-modal-form" novalidate>' +
+          '<textarea id="vibe-note-textarea" class="vibe-note-textarea" placeholder="Add a quick note (Enter to save, Shift+Enter for new line)..." maxlength="500">' + escapeHtml(currentNote) + '</textarea>' +
+          '<div class="vibe-task-modal-actions">' +
+            (currentNote ? '<button type="button" class="vibe-gpa-btn-secondary" id="vibe-note-clear">Clear</button>' : '') +
+            '<button type="button" class="vibe-gpa-btn-secondary" id="vibe-note-cancel">Cancel</button>' +
+            '<button type="submit" class="vibe-gpa-btn-primary">Save Note</button>' +
+          '</div>' +
+        '</form>' +
+      '</div>';
+    document.body.appendChild(backdrop);
+
+    function closeNoteModal() {
+      if (backdrop.parentNode) backdrop.remove();
+    }
+
+    function syncRowNoteState(savedText) {
+      if (!rowEl) return;
+      var btn = rowEl.querySelector('.vibe-note-btn');
+      if (btn) {
+        btn.classList.toggle('has-note', !!savedText);
+        btn.title = savedText ? ('Note: ' + savedText) : 'Add note (or Shift+Click)';
+      }
+      var body = rowEl.querySelector('.vibe-minimal-body');
+      if (body) {
+        var prev = body.querySelector('.vibe-note-preview');
+        if (savedText) {
+          if (!prev) {
+            prev = document.createElement('div');
+            prev.className = 'vibe-note-preview';
+            body.appendChild(prev);
+          }
+          prev.textContent = savedText;
+          prev.title = savedText;
+        } else if (prev) {
+          prev.remove();
+        }
+      }
+    }
+
+    backdrop.addEventListener('click', function(e) {
+      if (e.target === backdrop) closeNoteModal();
+    });
+
+    var ta = backdrop.querySelector('#vibe-note-textarea');
+    var form = backdrop.querySelector('#vibe-note-form');
+    var closeBtn = backdrop.querySelector('#vibe-note-close');
+    var cancelBtn = backdrop.querySelector('#vibe-note-cancel');
+    var clearBtn = backdrop.querySelector('#vibe-note-clear');
+
+    if (closeBtn) closeBtn.addEventListener('click', closeNoteModal);
+    if (cancelBtn) cancelBtn.addEventListener('click', closeNoteModal);
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function() {
+        saveAssignmentNote(noteKey, '', legacyKey);
+        syncRowNoteState('');
+        closeNoteModal();
+      });
+    }
+    if (ta) {
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+      ta.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeNoteModal();
+        } else if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          if (form) form.dispatchEvent(new Event('submit', { cancelable: true }));
+        }
+      });
+    }
+    if (form) {
+      form.addEventListener('submit', function(e) {
+        e.preventDefault();
+        var val = ta ? ta.value.trim() : '';
+        saveAssignmentNote(noteKey, val, legacyKey);
+        syncRowNoteState(val);
+        closeNoteModal();
+      });
+    }
+  }
+
+  function openCustomTaskModal(duoContainer, presetId, editTask) {
+    var existing = document.getElementById('vibe-custom-task-backdrop');
+    if (existing) {
+      existing.remove();
+      if (!editTask) return;
+    }
+
+    var isEdit = !!(editTask && editTask.key);
+    var today = new Date();
+    var selectedYmd = (isEdit && editTask.date && /^\d{4}-\d{2}-\d{2}$/.test(editTask.date))
+      ? editTask.date
+      : toLocalYmd(today);
+    var selInitPts = selectedYmd.split('-');
+    var viewYear = parseInt(selInitPts[0], 10);
+    var viewMonth = parseInt(selInitPts[1], 10) - 1;
+
+    var initTime = (isEdit && editTask.time && /^\d{1,2}:\d{2}$/.test(editTask.time)) ? editTask.time : '23:59';
+    var initTPts = initTime.split(':');
+    var initH24 = parseInt(initTPts[0], 10);
+    var initMin = parseInt(initTPts[1], 10);
+    var initAmpm = initH24 >= 12 ? 'PM' : 'AM';
+    var initH12 = initH24 % 12 || 12;
+
+    var hourOpts = '';
+    for (var hi = 1; hi <= 12; hi++) {
+      hourOpts += '<option value="' + hi + '"' + (hi === initH12 ? ' selected' : '') + '>' + hi + '</option>';
+    }
+    var minVals = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 59];
+    if (minVals.indexOf(initMin) === -1) minVals.push(initMin);
+    minVals.sort(function(a, b) { return a - b; });
+    var minOpts = '';
+    for (var mi = 0; mi < minVals.length; mi++) {
+      var mv = minVals[mi];
+      var mPad = mv < 10 ? '0' + mv : String(mv);
+      minOpts += '<option value="' + mPad + '"' + (mv === initMin ? ' selected' : '') + '>' + mPad + '</option>';
+    }
+
+    var backdrop = document.createElement('div');
+    backdrop.id = 'vibe-custom-task-backdrop';
+    backdrop.className = 'vibe-qs-backdrop';
+    backdrop.innerHTML =
+      '<div class="vibe-qs-box vibe-task-modal-box" role="dialog" aria-label="' + (isEdit ? 'Edit Custom Task' : 'Add Custom Task') + '">' +
+        '<div class="vibe-task-modal-header">' +
+          '<span class="vibe-task-modal-title">' + (isEdit ? 'Edit Custom Task' : 'Add Custom Task') + '</span>' +
+          '<button type="button" class="vibe-task-modal-close" id="vibe-task-modal-close" title="Close">×</button>' +
+        '</div>' +
+        '<form id="vibe-custom-task-form" class="vibe-task-modal-form" novalidate>' +
+          '<input type="text" id="vibe-custom-task-title" value="' + escapeHtml(isEdit ? editTask.title : '') + '" placeholder="Task title (e.g. STAT 285 Final)..." maxlength="80" autocomplete="off">' +
+          '<div class="vibe-task-form-error" id="vibe-task-form-error">Please enter a task title</div>' +
+          '<div class="vibe-cal-card">' +
+            '<div class="vibe-cal-top">' +
+              '<button type="button" class="vibe-cal-nav" id="vibe-cal-prev" aria-label="Previous month">‹</button>' +
+              '<span class="vibe-cal-month" id="vibe-cal-month-label"></span>' +
+              '<button type="button" class="vibe-cal-nav" id="vibe-cal-next" aria-label="Next month">›</button>' +
+            '</div>' +
+            '<div class="vibe-cal-quick-row">' +
+              '<button type="button" class="vibe-cal-chip" data-quick="today">Today</button>' +
+              '<button type="button" class="vibe-cal-chip" data-quick="tomorrow">Tomorrow</button>' +
+              '<span class="vibe-cal-picked" id="vibe-cal-picked-label"></span>' +
+            '</div>' +
+            '<div class="vibe-cal-weekdays">' +
+              '<span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>' +
+            '</div>' +
+            '<div class="vibe-cal-grid" id="vibe-cal-grid"></div>' +
+          '</div>' +
+          '<div class="vibe-time-card">' +
+            '<div class="vibe-time-card-top">' +
+              '<label class="vibe-time-card-label">Due time</label>' +
+              '<div class="vibe-time-presets">' +
+                '<button type="button" class="vibe-cal-chip" data-time="09:00">9 AM</button>' +
+                '<button type="button" class="vibe-cal-chip" data-time="17:00">5 PM</button>' +
+                '<button type="button" class="vibe-cal-chip" data-time="23:59">11:59 PM</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="vibe-time-picker-row">' +
+              '<div class="vibe-time-dial">' +
+                '<select class="vibe-time-select" id="vibe-time-hour" aria-label="Hour">' + hourOpts + '</select>' +
+                '<span class="vibe-time-colon">:</span>' +
+                '<select class="vibe-time-select" id="vibe-time-min" aria-label="Minute">' + minOpts + '</select>' +
+              '</div>' +
+              '<div class="vibe-ampm-seg" id="vibe-ampm-seg" role="group" aria-label="AM or PM">' +
+                '<button type="button" class="vibe-ampm-opt' + (initAmpm === 'AM' ? ' active' : '') + '" data-ampm="AM">AM</button>' +
+                '<button type="button" class="vibe-ampm-opt' + (initAmpm === 'PM' ? ' active' : '') + '" data-ampm="PM">PM</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="vibe-task-modal-actions">' +
+            (isEdit ? '<button type="button" class="vibe-gpa-btn-secondary" id="vibe-task-modal-delete" style="margin-right:auto;color:#f87171 !important;">Delete</button>' : '') +
+            '<button type="button" class="vibe-gpa-btn-secondary" id="vibe-task-modal-cancel">Cancel</button>' +
+            '<button type="submit" class="vibe-gpa-btn-primary">' + (isEdit ? 'Save' : 'Add Task') + '</button>' +
+          '</div>' +
+        '</form>' +
+      '</div>';
+    document.body.appendChild(backdrop);
+
+    function closeModal() {
+      if (backdrop.parentNode) backdrop.remove();
+    }
+
+    backdrop.addEventListener('click', function(e) {
+      if (e.target === backdrop) closeModal();
+    });
+
+    var closeBtn = backdrop.querySelector('#vibe-task-modal-close');
+    var cancelBtn = backdrop.querySelector('#vibe-task-modal-cancel');
+    var deleteBtn = backdrop.querySelector('#vibe-task-modal-delete');
+    var form = backdrop.querySelector('#vibe-custom-task-form');
+    var titleInp = backdrop.querySelector('#vibe-custom-task-title');
+    var titleErr = backdrop.querySelector('#vibe-task-form-error');
+    var hourSel = backdrop.querySelector('#vibe-time-hour');
+    var minSel = backdrop.querySelector('#vibe-time-min');
+    var ampmSeg = backdrop.querySelector('#vibe-ampm-seg');
+    var currentAmpm = initAmpm;
+    var monthLabel = backdrop.querySelector('#vibe-cal-month-label');
+    var pickedLabel = backdrop.querySelector('#vibe-cal-picked-label');
+    var calGrid = backdrop.querySelector('#vibe-cal-grid');
+    var prevBtn = backdrop.querySelector('#vibe-cal-prev');
+    var nextBtn = backdrop.querySelector('#vibe-cal-next');
+
+    function setAmpm(val) {
+      currentAmpm = val === 'AM' ? 'AM' : 'PM';
+      if (ampmSeg) {
+        ampmSeg.querySelectorAll('.vibe-ampm-opt').forEach(function(b) {
+          b.classList.toggle('active', b.getAttribute('data-ampm') === currentAmpm);
+        });
+      }
+    }
+
+    function getTime24() {
+      var h12 = hourSel ? parseInt(hourSel.value, 10) : 11;
+      var mm = minSel ? minSel.value : '59';
+      var isPm = currentAmpm === 'PM';
+      var h24 = isPm ? (h12 === 12 ? 12 : h12 + 12) : (h12 === 12 ? 0 : h12);
+      return (h24 < 10 ? '0' + h24 : String(h24)) + ':' + mm;
+    }
+
+    function syncTimeChips() {
+      var cur = getTime24();
+      backdrop.querySelectorAll('[data-time]').forEach(function(b) {
+        b.classList.toggle('active', b.getAttribute('data-time') === cur);
+      });
+    }
+
+    function setTime24(t24) {
+      var pts = String(t24 || '23:59').split(':');
+      var h24 = parseInt(pts[0], 10);
+      var mPad = pts[1] || '59';
+      var ampm = h24 >= 12 ? 'PM' : 'AM';
+      var h12 = h24 % 12 || 12;
+      if (hourSel) hourSel.value = String(h12);
+      if (minSel) minSel.value = mPad;
+      setAmpm(ampm);
+      syncTimeChips();
+    }
+
+    var MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    var SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var todayYmd = toLocalYmd(today);
+
+    function renderCalendar() {
+      if (!calGrid || !monthLabel) return;
+      monthLabel.textContent = MONTH_NAMES[viewMonth] + ' ' + viewYear;
+
+      var selPts = selectedYmd.split('-');
+      var selM = parseInt(selPts[1], 10) - 1;
+      var selD = parseInt(selPts[2], 10);
+      if (pickedLabel) pickedLabel.textContent = SHORT_MONTHS[selM] + ' ' + selD + ', ' + selPts[0];
+
+      var firstDow = new Date(viewYear, viewMonth, 1).getDay();
+      var daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+      var daysInPrev = new Date(viewYear, viewMonth, 0).getDate();
+
+      var html = '';
+      for (var p = firstDow - 1; p >= 0; p--) {
+        var prevD = new Date(viewYear, viewMonth - 1, daysInPrev - p);
+        var pYmd = toLocalYmd(prevD);
+        html += '<button type="button" class="vibe-cal-day is-muted' + (pYmd === selectedYmd ? ' is-selected' : '') + '" data-ymd="' + pYmd + '">' + prevD.getDate() + '</button>';
+      }
+      for (var d = 1; d <= daysInMonth; d++) {
+        var curD = new Date(viewYear, viewMonth, d);
+        var ymd = toLocalYmd(curD);
+        var cls = 'vibe-cal-day';
+        if (ymd === todayYmd) cls += ' is-today';
+        if (ymd === selectedYmd) cls += ' is-selected';
+        html += '<button type="button" class="' + cls + '" data-ymd="' + ymd + '">' + d + '</button>';
+      }
+      var totalCells = firstDow + daysInMonth;
+      var trailing = (7 - (totalCells % 7)) % 7;
+      for (var n = 1; n <= trailing; n++) {
+        var nextD = new Date(viewYear, viewMonth + 1, n);
+        var nYmd = toLocalYmd(nextD);
+        html += '<button type="button" class="vibe-cal-day is-muted' + (nYmd === selectedYmd ? ' is-selected' : '') + '" data-ymd="' + nYmd + '">' + nextD.getDate() + '</button>';
+      }
+      calGrid.innerHTML = html;
+    }
+
+    if (calGrid) {
+      calGrid.addEventListener('click', function(e) {
+        var btn = e.target.closest('.vibe-cal-day');
+        if (!btn) return;
+        var ymd = btn.getAttribute('data-ymd');
+        if (!ymd) return;
+        selectedYmd = ymd;
+        var pts = ymd.split('-');
+        viewYear = parseInt(pts[0], 10);
+        viewMonth = parseInt(pts[1], 10) - 1;
+        renderCalendar();
+      });
+    }
+
+    if (prevBtn) {
+      prevBtn.addEventListener('click', function() {
+        viewMonth--;
+        if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+        renderCalendar();
+      });
+    }
+    if (nextBtn) {
+      nextBtn.addEventListener('click', function() {
+        viewMonth++;
+        if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+        renderCalendar();
+      });
+    }
+
+    backdrop.querySelectorAll('[data-quick]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var q = btn.getAttribute('data-quick');
+        var d = new Date();
+        if (q === 'tomorrow') d.setDate(d.getDate() + 1);
+        selectedYmd = toLocalYmd(d);
+        viewYear = d.getFullYear();
+        viewMonth = d.getMonth();
+        renderCalendar();
+      });
+    });
+
+    backdrop.querySelectorAll('[data-time]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        setTime24(btn.getAttribute('data-time'));
+      });
+    });
+    if (hourSel) hourSel.addEventListener('change', syncTimeChips);
+    if (minSel) minSel.addEventListener('change', syncTimeChips);
+    if (ampmSeg) {
+      ampmSeg.addEventListener('click', function(e) {
+        var opt = e.target.closest('.vibe-ampm-opt');
+        if (!opt) return;
+        setAmpm(opt.getAttribute('data-ampm'));
+        syncTimeChips();
+      });
+    }
+
+    syncTimeChips();
+    renderCalendar();
+
+    function refreshAndSync() {
+      var domNow = harvestNativeTodoAndEvents();
+      var mergedNow = mergeUpcomingItems(cachedPlannerItems || [], domNow, cachedGradedItems || []);
+      renderReformattedWidget(duoContainer, mergedNow, cachedGradedItems || [], presetId);
+      if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+        buildCanvasSyncPayload().then(function(payload) {
+          chrome.runtime.sendMessage({ type: 'VIBE_AUTO_SYNC', force: true, payload: payload }, function() {
+            void chrome.runtime.lastError;
+          });
+        }).catch(function() {});
+      }
+    }
+
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+    if (deleteBtn && isEdit) {
+      deleteBtn.addEventListener('click', function() {
+        var tasks = getCustomTasks().filter(function(t) { return t && t.key !== editTask.key; });
+        saveCustomTasks(tasks);
+        closeModal();
+        refreshAndSync();
+      });
+    }
+    if (titleInp) {
+      titleInp.focus();
+      titleInp.addEventListener('input', function() {
+        if (titleErr) titleErr.classList.remove('visible');
+        titleInp.classList.remove('vibe-task-input-invalid');
+      });
+      titleInp.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeModal();
+        }
+      });
+    }
+    if (form) {
+      form.addEventListener('submit', function(e) {
+        e.preventDefault();
+        var titleVal = titleInp ? titleInp.value.trim() : '';
+        if (!titleVal) {
+          if (titleErr) titleErr.classList.add('visible');
+          if (titleInp) {
+            titleInp.classList.add('vibe-task-input-invalid');
+            titleInp.focus();
+          }
+          return;
+        }
+        var timeVal = getTime24();
+        var tasks = getCustomTasks();
+        if (isEdit) {
+          tasks = tasks.map(function(t) {
+            if (t && t.key === editTask.key) {
+              return { key: t.key, title: titleVal, date: selectedYmd, time: timeVal };
+            }
+            return t;
+          });
+        } else {
+          tasks.push({
+            key: 'custom_task_' + Date.now(),
+            title: titleVal,
+            date: selectedYmd,
+            time: timeVal
+          });
+        }
+        saveCustomTasks(tasks);
+        closeModal();
+        refreshAndSync();
+      });
+    }
   }
 
   function buildItemsRenderSig(items, presetId, nicknames) {
@@ -4163,6 +5084,7 @@
     if (needsShell) {
       var html =
         '<div class="vibe-sidebar-tabs" id="vibe-sidebar-tabs" role="tablist">' +
+          '<span class="vibe-tab-indicator" aria-hidden="true"></span>' +
           '<button class="vibe-tab-btn active" data-target="todo" type="button" role="tab" aria-selected="true">' +
             '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px;"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>' +
             '<span>Tasks</span>' +
@@ -4182,6 +5104,9 @@
               '<span class="vibe-feed-badge" id="vibe-todo-counter">0</span>' +
             '</div>' +
             '<div class="vibe-feed-header-actions">' +
+              '<button id="vibe-todo-add-btn" class="vibe-feed-cal-link vibe-todo-add-btn" type="button" title="Add custom task" aria-label="Add custom task">' +
+                '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>' +
+              '</button>' +
               '<button id="vibe-todo-restore-btn" class="vibe-feed-action-btn" type="button" title="Restore all dismissed tasks">↻ Restore</button>' +
               '<a class="vibe-feed-cal-link" href="/calendar" title="View Full Calendar">' +
                 '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>' +
@@ -4210,8 +5135,20 @@
 
       duoContainer.innerHTML = html;
 
-      // Responsive tab switcher for single-column screen sizes
+      // Responsive tab switcher + FLIP sliding capsule indicator
+      var tabTrack = duoContainer.querySelector('#vibe-sidebar-tabs');
+      var tabIndicator = duoContainer.querySelector('.vibe-tab-indicator');
       var tabBtns = duoContainer.querySelectorAll('.vibe-tab-btn');
+      function updateTabIndicator(activeBtn) {
+        if (!tabIndicator || !tabTrack || !activeBtn) return;
+        var baseW = tabIndicator.offsetWidth || activeBtn.offsetWidth || 1;
+        var sx = (activeBtn.offsetWidth || baseW) / baseW;
+        tabIndicator.style.transform = 'translate3d(' + activeBtn.offsetLeft + 'px, 0, 0) scaleX(' + sx.toFixed(4) + ')';
+      }
+      var initialActiveTab = duoContainer.querySelector('.vibe-tab-btn.active');
+      if (initialActiveTab) {
+        requestAnimationFrame(function() { updateTabIndicator(initialActiveTab); });
+      }
       for (var t = 0; t < tabBtns.length; t++) {
         tabBtns[t].addEventListener('click', function(e) {
           var btn = e.currentTarget;
@@ -4221,8 +5158,12 @@
           }
           btn.classList.add('active');
           btn.setAttribute('aria-selected', 'true');
+          updateTabIndicator(btn);
           if (btn.getAttribute('data-target') === 'graded') {
             duoContainer.classList.add('show-completed');
+            if (typeof flushPendingCompletedAnimations === 'function') {
+              requestAnimationFrame(flushPendingCompletedAnimations);
+            }
           } else {
             duoContainer.classList.remove('show-completed');
           }
@@ -4236,6 +5177,16 @@
           e.preventDefault();
           e.stopPropagation();
           restoreAllDismissedItems(presetId);
+        });
+      }
+
+      // Wire custom task pen button -> open modal popup (same backdrop style as Ctrl+K)
+      var todoAddBtn = duoContainer.querySelector('#vibe-todo-add-btn');
+      if (todoAddBtn) {
+        todoAddBtn.addEventListener('click', function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          openCustomTaskModal(duoContainer, presetId);
         });
       }
     }
@@ -4411,24 +5362,77 @@
             timeDisplay = 'Completed';
           }
 
+          var isManualDone = !!(item.isCompleted || (!hasNumericalScore && !item.isSubmitted && (String(item.grade || '').toLowerCase() === 'complete' || String(item.grade || '').toLowerCase() === 'done')));
+          var gradedNoteText = getNoteForItem(item);
+          var gradedHasNote = !!gradedNoteText;
           row.innerHTML =
-            '<button class="vibe-minimal-check checked" type="button" style="cursor:default;" title="Completed" aria-label="Completed">' +
+            '<button class="vibe-minimal-check checked' + (isManualDone ? ' vibe-check-manual' : '') + '" type="button" style="cursor:' + (isManualDone ? 'pointer' : 'default') + ';" title="' + (isManualDone ? 'Manually completed (click to move back to Tasks)' : 'Submitted / Graded') + '" aria-label="' + (isManualDone ? 'Move back to Tasks' : 'Completed') + '">' +
               '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' +
             '</button>' +
             '<div class="vibe-minimal-body" style="min-width: 0 !important; flex: 1 1 0 !important; overflow: hidden !important;">' +
-              '<span class="vibe-minimal-title" title="' + cleanTitle + '" style="white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; display: block !important;">' + cleanTitle + '</span>' +
+              '<span class="vibe-minimal-title" title="' + escapeHtml(cleanTitle) + '" style="white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; display: block !important;">' + escapeHtml(cleanTitle) + '</span>' +
               '<div class="vibe-minimal-meta" style="min-width: 0 !important; max-width: 100% !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; display: flex !important; align-items: center !important;">' +
                 '<span class="vibe-minimal-course" style="color: ' + courseColor + ' !important; flex-shrink: 0 !important;">' + (escapeHtml(courseTitle || (subject ? subject.toUpperCase() : 'COURSE'))) + '</span>' +
                 '<span class="vibe-minimal-sep" style="flex-shrink: 0 !important;">&#183;</span>' +
-                '<span class="vibe-minimal-time" style="overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; min-width: 0 !important; flex-shrink: 1 !important;">' + timeDisplay + '</span>' +
+                '<span class="vibe-minimal-time" style="overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; min-width: 0 !important; flex-shrink: 1 !important;">' + escapeHtml(timeDisplay) + '</span>' +
               '</div>' +
+              (gradedHasNote ? '<div class="vibe-note-preview" title="' + escapeHtml(gradedNoteText) + '">' + escapeHtml(gradedNoteText) + '</div>' : '') +
             '</div>' +
-            '<div class="vibe-minimal-actions" style="opacity: 1; display: inline-flex !important; align-items: center !important; justify-content: flex-end !important; width: 72px !important; min-width: 72px !important; max-width: 72px !important; margin-left: auto !important; margin-right: 0 !important; flex-shrink: 0 !important;">' +
-              '<div class="' + scoreClass + '" style="width: 72px !important; min-width: 72px !important; max-width: 72px !important; text-align: center !important; justify-content: center !important; box-sizing: border-box !important; flex-shrink: 0 !important; margin-left: auto !important; margin-right: 0 !important;">' + scoreText + '</div>' +
+            '<div class="vibe-minimal-actions" style="opacity: 1; display: inline-flex !important; align-items: center !important; justify-content: flex-end !important; gap: 5px !important; margin-left: auto !important; margin-right: 0 !important; flex-shrink: 0 !important;">' +
+              '<button class="vibe-note-btn' + (gradedHasNote ? ' has-note' : '') + '" type="button" title="' + escapeHtml(gradedHasNote ? ('Note: ' + gradedNoteText) : 'Add note (or Shift+Click)') + '" aria-label="Assignment note">' +
+                '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>' +
+              '</button>' +
+              '<div class="' + scoreClass + '" style="width: 72px !important; min-width: 72px !important; max-width: 72px !important; text-align: center !important; justify-content: center !important; box-sizing: border-box !important; flex-shrink: 0 !important; margin-left: 0 !important; margin-right: 0 !important;">' + escapeHtml(scoreText) + '</div>' +
             '</div>';
 
+          var gradedNoteBtn = row.querySelector('.vibe-note-btn');
+          if (gradedNoteBtn) {
+            gradedNoteBtn.addEventListener('click', function(e) {
+              e.preventDefault();
+              e.stopPropagation();
+              openQuickNoteModal(item, row);
+            });
+          }
+
+          if (isManualDone) {
+            var manualCheckBtn = row.querySelector('.vibe-minimal-check.vibe-check-manual');
+            if (manualCheckBtn) {
+              manualCheckBtn.addEventListener('click', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var srcRect = row.getBoundingClientRect();
+                pendingRestoreFlights[item.key] = { rect: srcRect, html: row.innerHTML, delay: 0 };
+                row.classList.add('vibe-row-completed', 'vibe-row-completing');
+                requestAnimationFrame(function() { row.classList.add('is-collapsing'); });
+                removeManuallyCompletedTask(item.key);
+                unDismissTask(item.key);
+                cachedPlannerItems = null;
+                lastPlannerFetchTime = 0;
+                cachedGradedItems = null;
+                lastGradedFetchTime = 0;
+                setTimeout(function() {
+                  var sec = row.closest('.vibe-minimal-day-section');
+                  if (row.parentNode) row.parentNode.removeChild(row);
+                  if (sec) {
+                    var rem = sec.querySelectorAll('.vibe-minimal-row:not(.vibe-row-completed)').length;
+                    if (rem === 0 && sec.parentNode) sec.parentNode.removeChild(sec);
+                    else refreshSectionCount(sec);
+                  }
+                  updateGradedWidgetCount();
+                  initTodoReformatter(presetId || DEFAULT_PRESET_ID);
+                }, 220);
+              });
+            }
+          }
+
           function handleGradedRowNav(e) {
-            if (e.target.closest('.vibe-minimal-check')) return;
+            if (e.target.closest('.vibe-minimal-check') || e.target.closest('.vibe-note-btn')) return;
+            if (e.shiftKey) {
+              e.preventDefault();
+              e.stopPropagation();
+              openQuickNoteModal(item, row);
+              return;
+            }
             openLinkSmart(item.href, e);
           }
           row.addEventListener('click', handleGradedRowNav);
@@ -4442,7 +5446,112 @@
     }
   }
 
-  function insertNewlyCompletedToGradedList(item, presetId, nicknames) {
+  var pendingCompletedAnimations = [];
+  var vtSeqCounter = 0;
+
+  function runListViewTransition(listRoot, mutateFn) {
+    // Pure in-DOM update (never uses top-layer startViewTransition on scrolling lists so rows never escape overflow:hidden)
+    if (typeof mutateFn === 'function') mutateFn();
+    return false;
+  }
+
+  function animateRowSlideInLeft(row, gradList) {
+    if (!row || typeof HTMLElement.prototype.animate !== 'function') return;
+    var prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) return;
+    var h = row.offsetHeight || 52;
+    flipOpenSpaceBelow(row, h + 6, 0);
+    row.animate([
+      { opacity: 0, transform: 'translate3d(-24px, 0, 0) scale(0.98)' },
+      { opacity: 1, transform: 'translate3d(0, 1px, 0) scale(0.994)', offset: 0.86 },
+      { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
+    ], {
+      duration: 340,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+    });
+    if (gradList && row.scrollIntoView) {
+      try { row.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+    }
+  }
+
+  function findOrCreateGradedDayList(gradList, targetDateObj) {
+    var d = (targetDateObj && !isNaN(targetDateObj.getTime())) ? targetDateObj : new Date();
+    var dp = getDatePartsInTz(d);
+    var groupKey = dp.year + '-' + ('0' + (dp.month + 1)).slice(-2) + '-' + ('0' + dp.day).slice(-2);
+    var existingSec = gradList.querySelector('.vibe-minimal-day-section[data-day-key="' + groupKey + '"]');
+    if (existingSec) {
+      var listEl = existingSec.querySelector('.vibe-minimal-list');
+      if (!listEl) {
+        listEl = document.createElement('div');
+        listEl.className = 'vibe-minimal-list';
+        existingSec.appendChild(listEl);
+      }
+      return { section: existingSec, list: listEl };
+    }
+    var headerInfo = formatDayGroupHeader(d, true);
+    var labelClass = 'vibe-minimal-day-label' + (headerInfo.isToday ? ' is-today' : (headerInfo.isTomorrow ? ' is-tomorrow' : ''));
+    var newSec = document.createElement('div');
+    newSec.className = 'vibe-minimal-day-section';
+    newSec.setAttribute('data-day-key', groupKey);
+    newSec.innerHTML =
+      '<div class="vibe-minimal-day-header">' +
+        '<span class="' + labelClass + '">' + headerInfo.label + '</span>' +
+        '<span class="vibe-minimal-day-line"></span>' +
+        '<span class="vibe-minimal-day-count">0</span>' +
+      '</div>' +
+      '<div class="vibe-minimal-list"></div>';
+    // Insert in descending date order (newest day at top)
+    var sections = gradList.querySelectorAll('.vibe-minimal-day-section[data-day-key]');
+    var inserted = false;
+    for (var s = 0; s < sections.length; s++) {
+      var sk = sections[s].getAttribute('data-day-key') || '';
+      if (sk < groupKey) {
+        gradList.insertBefore(newSec, sections[s]);
+        inserted = true;
+        break;
+      }
+    }
+    if (!inserted) gradList.appendChild(newSec);
+    return { section: newSec, list: newSec.querySelector('.vibe-minimal-list') };
+  }
+
+  function refreshSectionCount(section) {
+    if (!section) return;
+    var cnt = section.querySelectorAll('.vibe-minimal-row:not(.vibe-row-completed)').length;
+    var badge = section.querySelector('.vibe-minimal-day-count');
+    if (badge) badge.textContent = String(cnt);
+  }
+
+  function pulseCompletedTab() {
+    var compBtn = document.querySelector('#vibe-sidebar-tabs .vibe-tab-btn[data-target="graded"]');
+    if (!compBtn) return;
+    compBtn.classList.remove('vibe-tab-receive-pulse');
+    void compBtn.offsetWidth;
+    compBtn.classList.add('vibe-tab-receive-pulse');
+    setTimeout(function() { compBtn.classList.remove('vibe-tab-receive-pulse'); }, 360);
+  }
+
+  function flushPendingCompletedAnimations() {
+    if (!pendingCompletedAnimations.length) return;
+    var gradList = document.getElementById('vibe-graded-card-list');
+    if (!gradList) { pendingCompletedAnimations = []; return; }
+    var batch = pendingCompletedAnimations.slice();
+    pendingCompletedAnimations = [];
+
+    var emptyEl = gradList.querySelector('.vibe-todo-empty');
+    if (emptyEl) emptyEl.remove();
+
+    for (var i = 0; i < batch.length; i++) {
+      var entry = batch[i];
+      var target = findOrCreateGradedDayList(gradList, entry.dateObj);
+      entry.row.classList.add('vibe-row-entering-left');
+      target.list.insertBefore(entry.row, target.list.firstChild);
+      refreshSectionCount(target.section);
+      animateRowSlideInLeft(entry.row, gradList);
+    }
+  }
+
+  function insertNewlyCompletedToGradedList(item, presetId, nicknames, fromRect, ghostHtml) {
     if (!item) return;
     var gradList = document.getElementById('vibe-graded-card-list');
     if (!gradList) return;
@@ -4458,7 +5567,8 @@
     }
 
     var row = document.createElement('div');
-    row.className = 'vibe-minimal-row';
+    row.className = 'vibe-minimal-row vibe-graded-card';
+    row.setAttribute('data-key', item.key || '');
 
     var subject = detectCourseSubject((item.course || '') + ' ' + (item.title || ''));
     var courseColor = getCourseColor(presetId, subject, 0, item.course, item.courseId);
@@ -4468,34 +5578,37 @@
     var cleanTitle = sanitizeTitle(item.title || 'Completed Task');
 
     row.innerHTML =
-      '<button class="vibe-minimal-uncomplete-btn" type="button" title="Move back to Tasks" aria-label="Move back to Tasks">' +
-        '<span class="vibe-minimal-graded-icon">✓</span>' +
+      '<button class="vibe-minimal-check checked vibe-check-manual" type="button" title="Manually completed (click to move back to Tasks)" aria-label="Move back to Tasks">' +
+        '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' +
       '</button>' +
       '<div class="vibe-minimal-body">' +
-        '<span class="vibe-minimal-title" title="' + cleanTitle + '">' + cleanTitle + '</span>' +
+        '<span class="vibe-minimal-title" title="' + escapeHtml(cleanTitle) + '">' + escapeHtml(cleanTitle) + '</span>' +
         '<div class="vibe-minimal-meta">' +
           '<span class="vibe-minimal-course" style="color: ' + courseColor + ' !important;">' + (escapeHtml(courseDisplay || (subject ? subject.toUpperCase() : 'COURSE'))) + '</span>' +
           '<span class="vibe-minimal-sep">·</span>' +
           '<span class="vibe-minimal-time">Today</span>' +
         '</div>' +
       '</div>' +
-      '<div class="vibe-minimal-actions" style="opacity: 1; display: inline-flex !important; align-items: center !important; justify-content: flex-end !important; width: 72px !important; min-width: 72px !important; max-width: 72px !important; margin-left: auto !important; margin-right: 0 !important; flex-shrink: 0 !important;">' +
-        '<span class="vibe-minimal-score-tag vibe-score-pending score-text-long" style="width: 72px !important; min-width: 72px !important; max-width: 72px !important; text-align: center !important; justify-content: center !important; box-sizing: border-box !important; flex-shrink: 0 !important; margin-left: auto !important; margin-right: 0 !important;">Ungraded</span>' +
+      '<div class="vibe-minimal-actions" style="opacity: 1; display: inline-flex !important; align-items: center !important; justify-content: flex-end !important; width: auto !important; margin-left: auto !important; margin-right: 0 !important; flex-shrink: 0 !important;">' +
+        '<span class="vibe-minimal-score-tag score-good" style="width: 72px !important; min-width: 72px !important; max-width: 72px !important; text-align: center !important; justify-content: center !important; box-sizing: border-box !important; flex-shrink: 0 !important; margin-left: auto !important; margin-right: 0 !important;">Complete</span>' +
       '</div>';
 
     row.addEventListener('click', function(e) {
-      if (e.target.closest('.vibe-minimal-uncomplete-btn')) return;
+      if (e.target.closest('.vibe-minimal-check')) return;
       if (item.href && item.href !== '#') {
-        window.location.href = item.href;
+        openLinkSmart(item.href, e);
       }
     });
 
-    var uncompleteBtn = row.querySelector('.vibe-minimal-uncomplete-btn');
+    var uncompleteBtn = row.querySelector('.vibe-minimal-check.vibe-check-manual');
     if (uncompleteBtn) {
       uncompleteBtn.addEventListener('click', function(e) {
         e.preventDefault();
         e.stopPropagation();
-        row.classList.add('vibe-row-completed');
+        var srcRect = row.getBoundingClientRect();
+        pendingRestoreFlights[item.key] = { rect: srcRect, html: row.innerHTML, delay: 0 };
+        row.classList.add('vibe-row-completed', 'vibe-row-completing');
+        requestAnimationFrame(function() { row.classList.add('is-collapsing'); });
         removeManuallyCompletedTask(item.key);
         unDismissTask(item.key);
         cachedPlannerItems = null;
@@ -4503,26 +5616,40 @@
         cachedGradedItems = null;
         lastGradedFetchTime = 0;
         setTimeout(function() {
+          var sec = row.closest('.vibe-minimal-day-section');
           if (row.parentNode) row.parentNode.removeChild(row);
+          if (sec) {
+            var rem = sec.querySelectorAll('.vibe-minimal-row:not(.vibe-row-completed)').length;
+            if (rem === 0 && sec.parentNode) sec.parentNode.removeChild(sec);
+            else refreshSectionCount(sec);
+          }
           updateGradedWidgetCount();
-          safeStorageGet(['course_nicknames', 'active_preset'], function(res) {
-            var nicks = (res && res.course_nicknames) || {};
-            var actPreset = (res && res.active_preset) || DEFAULT_PRESET_ID;
-            fetchPlannerItems(15, function(pItems) {
-              var domItems = harvestNativeTodoAndEvents();
-              var upItems = mergeUpcomingItems(pItems, domItems);
-              var upList = document.getElementById('vibe-todo-card-list');
-              if (upList) {
-                populateGroupedCards(upList, upItems, actPreset, nicks);
-              }
-            });
-          });
-        }, 180);
+          initTodoReformatter(presetId || DEFAULT_PRESET_ID);
+        }, 220);
       });
     }
 
-    listEl.insertBefore(row, listEl.firstChild);
-    updateGradedWidgetCount();
+    var gradWidget = document.getElementById('vibe-graded-widget');
+    var isGradVisible = !!(gradWidget && gradWidget.offsetParent !== null && getComputedStyle(gradWidget).display !== 'none');
+    var targetDateObj = item.dueDateObj || item.dateObj || new Date();
+    if (isGradVisible) {
+      var target = findOrCreateGradedDayList(gradList, targetDateObj);
+      target.list.insertBefore(row, target.list.firstChild);
+      refreshSectionCount(target.section);
+      if (fromRect && fromRect.width > 0) {
+        flyRowBetweenLists(fromRect, row, ghostHtml || row.innerHTML, 0);
+      } else {
+        animateRowSlideInLeft(row, gradList);
+      }
+      updateGradedWidgetCount();
+    } else {
+      pendingCompletedAnimations.push({ row: row, dateObj: targetDateObj });
+      var counter = document.getElementById('vibe-graded-counter');
+      if (counter) {
+        var cur = parseInt(counter.textContent || '0', 10) || 0;
+        counter.textContent = String(cur + 1);
+      }
+    }
   }
 
   function updateGradedWidgetCount() {
@@ -4617,26 +5744,66 @@
             timeUrgencyClass = 'is-soon';
           }
 
+          var todoNoteText = getNoteForItem(item);
+          var todoHasNote = !!todoNoteText;
           row.innerHTML =
             '<button class="vibe-minimal-check" type="button" title="Complete task" aria-label="Complete task">' +
               '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' +
             '</button>' +
             '<div class="vibe-minimal-body">' +
-              '<span class="vibe-minimal-title" title="' + cleanTitle + '">' + cleanTitle + '</span>' +
+              '<span class="vibe-minimal-title" title="' + escapeHtml(cleanTitle) + '">' + escapeHtml(cleanTitle) + '</span>' +
               '<div class="vibe-minimal-meta">' +
                 '<span class="vibe-minimal-course" style="color: ' + courseColor + ' !important;">' + (escapeHtml(courseDisplay || (subject ? subject.toUpperCase() : 'COURSE'))) + '</span>' +
                 '<span class="vibe-minimal-sep">·</span>' +
                 '<span class="vibe-minimal-time ' + timeUrgencyClass + '">' + timeStr + '</span>' +
               '</div>' +
+              (todoHasNote ? '<div class="vibe-note-preview" title="' + escapeHtml(todoNoteText) + '">' + escapeHtml(todoNoteText) + '</div>' : '') +
             '</div>' +
             '<div class="vibe-minimal-actions" style="margin-left: auto;">' +
-              '<button class="vibe-minimal-dismiss" type="button" title="Dismiss task" aria-label="Dismiss task">' +
-                '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>' +
+              '<button class="vibe-note-btn' + (todoHasNote ? ' has-note' : '') + '" type="button" title="' + escapeHtml(todoHasNote ? ('Note: ' + todoNoteText) : 'Add note (or Shift+Click)') + '" aria-label="Assignment note">' +
+                '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>' +
               '</button>' +
+              (item.isCustomTask
+                ? '<button class="vibe-minimal-edit" type="button" title="Edit / Delete task" aria-label="Edit task">' +
+                    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>' +
+                  '</button>'
+                : '<button class="vibe-minimal-dismiss" type="button" title="Dismiss task" aria-label="Dismiss task">' +
+                    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>' +
+                  '</button>') +
             '</div>';
 
+          var editBtn = row.querySelector('.vibe-minimal-edit');
+          if (editBtn) {
+            editBtn.addEventListener('click', function(e) {
+              e.preventDefault();
+              e.stopPropagation();
+              var duoEl = document.getElementById('vibe-side-duo');
+              openCustomTaskModal(duoEl, presetId, {
+                key: item.key,
+                title: item.title,
+                date: item.customDate || '',
+                time: item.customTime || '23:59'
+              });
+            });
+          }
+
+          var todoNoteBtn = row.querySelector('.vibe-note-btn');
+          if (todoNoteBtn) {
+            todoNoteBtn.addEventListener('click', function(e) {
+              e.preventDefault();
+              e.stopPropagation();
+              openQuickNoteModal(item, row);
+            });
+          }
+
           function handleTodoRowNav(e) {
-            if (e.target.closest('.vibe-minimal-check') || e.target.closest('.vibe-minimal-dismiss')) return;
+            if (e.target.closest('.vibe-minimal-check') || e.target.closest('.vibe-minimal-dismiss') || e.target.closest('.vibe-minimal-edit') || e.target.closest('.vibe-note-btn')) return;
+            if (e.shiftKey) {
+              e.preventDefault();
+              e.stopPropagation();
+              openQuickNoteModal(item, row);
+              return;
+            }
             openLinkSmart(item.href, e);
           }
           row.addEventListener('click', handleTodoRowNav);
@@ -4647,10 +5814,15 @@
             checkBtn.addEventListener('click', function(e) {
               e.preventDefault();
               e.stopPropagation();
+              var fromRect = row.getBoundingClientRect();
+              var ghostHtml = row.innerHTML;
               checkBtn.classList.add('checked');
-              row.classList.add('vibe-row-completed');
+              row.classList.add('vibe-row-completed', 'vibe-row-completing');
+              requestAnimationFrame(function() { row.classList.add('is-collapsing'); });
               saveManuallyCompletedTask(item);
+              pulseCompletedTab();
               showUndoToast(item, 'todo', presetId);
+              insertNewlyCompletedToGradedList(item, presetId, nicknames, fromRect, ghostHtml);
               setTimeout(function() {
                 var parentGroup = row.closest('.vibe-minimal-day-section');
                 if (row.parentNode) row.parentNode.removeChild(row);
@@ -4664,8 +5836,7 @@
                   }
                 }
                 updateTodoWidgetCount();
-                insertNewlyCompletedToGradedList(item, presetId, nicknames);
-              }, 180);
+              }, 240);
             });
           }
 
@@ -4695,6 +5866,11 @@
           }
 
           cardsContainer.appendChild(row);
+          if (pendingRestoreFlights && item.key && pendingRestoreFlights[item.key]) {
+            var flight = pendingRestoreFlights[item.key];
+            delete pendingRestoreFlights[item.key];
+            flyRowBetweenLists(flight.rect, row, flight.html, flight.delay);
+          }
         })(group.items[i], cardIndex++);
       }
 
@@ -4714,186 +5890,6 @@
       var emptyMsg = activeCid ? '✨ All caught up! Nothing due for this course in the next 10 days.' : '✨ All caught up! Nothing due in the next 10 days.';
       upList.innerHTML = '<div class="vibe-todo-empty">' + emptyMsg + '</div>';
     }
-  }
-
-  function updateWidgetCount() {
-    var upList = document.getElementById('vibe-todo-card-list');
-    var remaining = upList ? upList.querySelectorAll('.vibe-todo-card:not(.vibe-dismissing)').length : 0;
-
-    var counter = document.getElementById('vibe-todo-counter');
-    if (counter) {
-      counter.textContent = remaining === 1 ? '1 Task' : remaining + ' Tasks';
-    }
-
-    if (upList) {
-      var groups = upList.querySelectorAll('.vibe-todo-day-group');
-      for (var g = 0; g < groups.length; g++) {
-        var visibleCards = groups[g].querySelectorAll('.vibe-todo-card:not(.vibe-dismissing)');
-        if (visibleCards.length === 0) {
-          groups[g].remove();
-        } else {
-          var countBadge = groups[g].querySelector('.vibe-todo-day-count');
-          if (countBadge) {
-            countBadge.textContent = visibleCards.length === 1 ? '1 item' : visibleCards.length + ' items';
-          }
-        }
-      }
-
-      if (remaining === 0) {
-        upList.innerHTML = '<div class="vibe-todo-empty">✨ All caught up! Nothing due in the next 10 days.</div>';
-      }
-    }
-  }
-
-  function attachDragToDismiss(cardEl, dismissBtnEl, item) {
-    var startX = 0;
-    var currentX = 0;
-    var isDragging = false;
-    var hasMoved = false;
-
-    function onMouseDown(e) {
-      if (e.target.closest('.vibe-todo-dismiss')) return;
-      if (e.button !== 0) return;
-
-      startX = e.clientX;
-      currentX = e.clientX;
-      isDragging = true;
-      hasMoved = false;
-
-      cardEl.style.transition = 'none';
-
-      function onMouseMove(moveEvent) {
-        if (!isDragging) return;
-        currentX = moveEvent.clientX;
-        var diffX = currentX - startX;
-
-        if (Math.abs(diffX) > 6) {
-          hasMoved = true;
-          cardEl.style.cursor = 'grabbing';
-          moveEvent.preventDefault();
-        }
-
-        if (hasMoved) {
-          var rot = diffX * 0.035;
-          cardEl.style.transform = 'translateX(' + diffX + 'px) rotate(' + rot + 'deg)';
-          var opacity = Math.max(0.15, 1 - Math.abs(diffX) / 260);
-          cardEl.style.opacity = opacity;
-        }
-      }
-
-      function onMouseUp(upEvent) {
-        if (!isDragging) return;
-        isDragging = false;
-        document.removeEventListener('mousemove', onMouseMove);
-        document.removeEventListener('mouseup', onMouseUp);
-
-        cardEl.style.cursor = 'grab';
-        var diffX = currentX - startX;
-
-        if (hasMoved && Math.abs(diffX) > 70) {
-          var direction = diffX > 0 ? 1 : -1;
-          executeDismissAnimation(cardEl, direction, item);
-        } else if (hasMoved) {
-          cardEl.style.transition = 'transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease';
-          cardEl.style.transform = 'translateX(0px) rotate(0deg)';
-          cardEl.style.opacity = '1';
-        } else {
-          if (item.href && item.href !== '#' && !upEvent.target.closest('.vibe-todo-dismiss')) {
-            window.location.href = item.href;
-          }
-        }
-      }
-
-      document.addEventListener('mousemove', onMouseMove);
-      document.addEventListener('mouseup', onMouseUp);
-    }
-
-    cardEl.addEventListener('mousedown', onMouseDown);
-
-    cardEl.addEventListener('touchstart', function(e) {
-      if (e.target.closest('.vibe-todo-dismiss')) return;
-      var touch = e.touches[0];
-      startX = touch.clientX;
-      currentX = touch.clientX;
-      isDragging = true;
-      hasMoved = false;
-      cardEl.style.transition = 'none';
-    }, { passive: true });
-
-    cardEl.addEventListener('touchmove', function(e) {
-      if (!isDragging) return;
-      var touch = e.touches[0];
-      currentX = touch.clientX;
-      var diffX = currentX - startX;
-      if (Math.abs(diffX) > 6) hasMoved = true;
-      if (hasMoved) {
-        var rot = diffX * 0.035;
-        cardEl.style.transform = 'translateX(' + diffX + 'px) rotate(' + rot + 'deg)';
-        cardEl.style.opacity = Math.max(0.15, 1 - Math.abs(diffX) / 260);
-      }
-    }, { passive: true });
-
-    cardEl.addEventListener('touchend', function() {
-      if (!isDragging) return;
-      isDragging = false;
-      var diffX = currentX - startX;
-      if (hasMoved && Math.abs(diffX) > 70) {
-        var direction = diffX > 0 ? 1 : -1;
-        executeDismissAnimation(cardEl, direction, item);
-      } else if (hasMoved) {
-        cardEl.style.transition = 'transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease';
-        cardEl.style.transform = 'translateX(0px) rotate(0deg)';
-        cardEl.style.opacity = '1';
-      }
-    });
-
-    if (dismissBtnEl) {
-      dismissBtnEl.addEventListener('click', function(e) {
-        e.preventDefault();
-        e.stopPropagation();
-        executeDismissAnimation(cardEl, 1, item);
-      });
-    }
-  }
-
-  function executeDismissAnimation(cardEl, direction, item) {
-    saveDismissedTask(item.key);
-    saveManuallyCompletedTask(item);
-    var dir = direction || 1;
-    showUndoToast(item, 'task', DEFAULT_PRESET_ID);
-    smoothDismissCard(cardEl, dir, function() {
-      if (item.nativeDismissBtn) {
-        try { item.nativeDismissBtn.click(); } catch (err) {}
-      }
-      if (item.plannableType && item.plannableId) {
-        try {
-          fetch('/api/v1/planner/overrides', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-            credentials: 'same-origin',
-            body: JSON.stringify({
-              plannable_type: item.plannableType,
-              plannable_id: item.plannableId,
-              marked_complete: true,
-              dismissed: true
-            })
-          }).catch(function() {});
-        } catch (e) {}
-      }
-      updateWidgetCount();
-
-      // Immediately refresh and animate into Graded & Done
-      var gradList = document.getElementById('vibe-graded-card-list');
-      if (gradList) {
-        safeStorageGet(['course_nicknames', 'active_preset'], function(res) {
-          var nicknames = (res && res.course_nicknames) || {};
-          var activePreset = (res && res.active_preset) || DEFAULT_PRESET_ID;
-          fetchGradedAndSubmittedItems(activePreset, function(gradedItems) {
-            populateGradedCards(gradList, gradedItems, activePreset, nicknames);
-          });
-        });
-      }
-    });
   }
 
   // ── Silky Ink Theme Transition ─────────────────────────────
@@ -5141,39 +6137,14 @@
   }
 
 
-  // ── Course Shortcuts & Landing Page Redirects ───────────────
-  var COURSE_REDIRECTS = {};
-
-  function checkCourseLandingRedirect() {
-    var m = window.location.pathname.match(/^\/courses\/(\d+)\/?$/);
-    if (!m) return;
-    var cId = m[1];
-    var target = COURSE_REDIRECTS[cId];
-    if (!target) return;
-    if (window.location.href === target) return;
-    if (cId === '15803' && window.location.hash && window.location.hash.indexOf('text=bands') !== -1) return;
-    window.location.replace(target);
-  }
+  // ── Course Shortcuts & Nickname Renaming ───────────────
+  function checkCourseLandingRedirect() {}
 
   function applyCourseRedirectsAndRenaming() {
     safeStorageGet(['course_nicknames'], function(res) {
       var nicks = Object.assign({}, DEFAULT_COURSE_NICKNAMES, (res && res.course_nicknames) || {});
 
-      // 1. Course URL redirects (HREF rewrite only - NEVER touch link innerHTML/textContent)
-      var links = document.querySelectorAll('a[href*="/courses/"]');
-      for (var i = 0; i < links.length; i++) {
-        var a = links[i];
-        if (a.closest('#vibe-course-nav') || a.closest('#breadcrumbs') || a.closest('#section-tabs') || a.closest('#left-side')) {
-          continue;
-        }
-        var href = a.getAttribute('href') || '';
-        var m = href.match(/\/courses\/(\d+)/);
-        if (m && COURSE_REDIRECTS[m[1]] && /\/courses\/\d+\/?$/.test(href)) {
-          a.setAttribute('href', COURSE_REDIRECTS[m[1]]);
-        }
-      }
-
-      // 2. Specific Course Breadcrumb (only the course crumb li:nth-child(2))
+      // Specific Course Breadcrumb (only the course crumb li:nth-child(2))
       var courseCrumb = document.querySelector('#breadcrumbs li:nth-child(2) .ellipsible, #breadcrumbs li:nth-child(2) a, #breadcrumbs li:nth-child(2) span');
       if (courseCrumb) {
         var mPath = window.location.pathname.match(/^\/courses\/(\d+)/);
@@ -5494,15 +6465,6 @@
     });
   }
 
-  function _legacy_escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/'/g, '&#039;');
-  }
-
   // ── Quiz Full-Box Answer Click Delegation ────────────────────────────
   function initQuizAnswerClickDelegation() {
     document.addEventListener('click', function(e) {
@@ -5589,13 +6551,206 @@
       return typeof el.closest === 'function' && !!el.closest('[contenteditable="true"], .tox-edit-area');
     }
 
+    function openQuickSwitcher() {
+      var existing = document.getElementById('vibe-qs-backdrop');
+      if (existing) {
+        existing.remove();
+        return;
+      }
+
+      safeStorageGet(['discovered_courses', 'course_nicknames', 'active_preset', 'saved_user_palettes'], function(res) {
+        if (document.getElementById('vibe-qs-backdrop')) return;
+
+        var backdrop = document.createElement('div');
+        backdrop.id = 'vibe-qs-backdrop';
+        backdrop.className = 'vibe-qs-backdrop';
+        backdrop.innerHTML =
+          '<div class="vibe-qs-box" role="dialog" aria-label="Quick Course Switcher">' +
+            '<div class="vibe-qs-search-row">' +
+              '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>' +
+              '<input type="text" id="vibe-qs-input" placeholder="Jump to course, Modules, Grades, or action..." autocomplete="off">' +
+              '<span class="vibe-qs-esc">ESC</span>' +
+            '</div>' +
+            '<div class="vibe-qs-results" id="vibe-qs-results"></div>' +
+          '</div>';
+
+        var qsInput = backdrop.querySelector('#vibe-qs-input');
+        var qsResults = backdrop.querySelector('#vibe-qs-results');
+        var selectedIdx = 0;
+        var flatEntries = [];
+        var renderedRows = [];
+
+        function closeQs() {
+          if (backdrop.parentNode) backdrop.remove();
+        }
+
+        function updateActiveRow() {
+          for (var r = 0; r < renderedRows.length; r++) {
+            renderedRows[r].classList.toggle('active', r === selectedIdx);
+          }
+          if (renderedRows[selectedIdx] && typeof renderedRows[selectedIdx].scrollIntoView === 'function') {
+            renderedRows[selectedIdx].scrollIntoView({ block: 'nearest' });
+          }
+        }
+
+        backdrop.addEventListener('click', function(e) {
+          if (e.target === backdrop) closeQs();
+        });
+
+        var courses = (res && Array.isArray(res.discovered_courses)) ? res.discovered_courses : [];
+        var nicks = (res && res.course_nicknames) || {};
+        var curId = (res && res.active_preset) || currentActivePresetId || DEFAULT_PRESET_ID;
+        var userPals = (res && Array.isArray(res.saved_user_palettes)) ? res.saved_user_palettes : null;
+
+        var baseEntries = [];
+        courses.forEach(function(c) {
+          if (!c || !c.id) return;
+          var label = nicks['c_' + c.id] || nicks[c.id] || c.name || c.code || ('Course ' + c.id);
+          var sub = c.code && c.code !== label ? c.code : '';
+          baseEntries.push({
+            label: label,
+            sub: sub,
+            href: '/courses/' + c.id,
+            courseId: c.id
+          });
+        });
+
+        baseEntries.push({
+          label: 'Toggle Dark / Light Mode',
+          sub: 'Switch theme mode',
+          action: function() {
+            if (typeof getPairedPresetId !== 'function') return;
+            var nextId = getPairedPresetId(curId, userPals);
+            if (nextId && nextId !== curId) {
+              currentActivePresetId = nextId;
+              try { localStorage.setItem('vibe_cached_preset', nextId); } catch (err) {}
+              safeStorageSet({ active_preset: nextId });
+            }
+          }
+        });
+        baseEntries.push({ label: 'Dashboard', sub: 'Canvas Home', href: '/' });
+        baseEntries.push({ label: 'Calendar', sub: 'Full Schedule', href: '/calendar' });
+        baseEntries.push({ label: 'Grades', sub: 'All Courses', href: '/grades' });
+
+        function renderResults(query) {
+          var q = (query || '').trim().toLowerCase();
+          flatEntries = baseEntries.filter(function(ent) {
+            if (!q) return true;
+            return ent.label.toLowerCase().indexOf(q) !== -1 || (ent.sub && ent.sub.toLowerCase().indexOf(q) !== -1);
+          }).slice(0, 12);
+
+          if (selectedIdx >= flatEntries.length) selectedIdx = 0;
+          renderedRows = [];
+          var frag = document.createDocumentFragment();
+
+          if (flatEntries.length === 0) {
+            var emptyEl = document.createElement('div');
+            emptyEl.className = 'vibe-qs-empty';
+            emptyEl.textContent = 'No matching courses or actions';
+            frag.appendChild(emptyEl);
+            qsResults.replaceChildren(frag);
+            return;
+          }
+
+          flatEntries.forEach(function(ent, idx) {
+            var row = document.createElement('div');
+            row.className = 'vibe-qs-item' + (idx === selectedIdx ? ' active' : '');
+
+            var mainBtn = document.createElement('button');
+            mainBtn.type = 'button';
+            mainBtn.className = 'vibe-qs-item-main';
+            var titleSpan = document.createElement('span');
+            titleSpan.className = 'vibe-qs-item-title';
+            titleSpan.textContent = ent.label;
+            mainBtn.appendChild(titleSpan);
+            if (ent.sub) {
+              var subSpan = document.createElement('span');
+              subSpan.className = 'vibe-qs-item-sub';
+              subSpan.textContent = ent.sub;
+              mainBtn.appendChild(subSpan);
+            }
+            mainBtn.addEventListener('click', function() {
+              closeQs();
+              if (ent.action) ent.action();
+              else if (ent.href) window.location.href = ent.href;
+            });
+            row.appendChild(mainBtn);
+
+            if (ent.courseId) {
+              var tabsWrap = document.createElement('div');
+              tabsWrap.className = 'vibe-qs-sublinks';
+              [
+                { name: 'Modules', path: '/modules' },
+                { name: 'Assign', path: '/assignments' },
+                { name: 'Grades', path: '/grades' }
+              ].forEach(function(tab) {
+                var a = document.createElement('a');
+                a.href = '/courses/' + ent.courseId + tab.path;
+                a.className = 'vibe-qs-pill';
+                a.textContent = tab.name;
+                tabsWrap.appendChild(a);
+              });
+              row.appendChild(tabsWrap);
+            }
+            renderedRows.push(row);
+            frag.appendChild(row);
+          });
+          qsResults.replaceChildren(frag);
+        }
+
+        renderResults('');
+        document.body.appendChild(backdrop);
+
+        if (qsInput) {
+          qsInput.focus();
+          qsInput.addEventListener('input', function() {
+            selectedIdx = 0;
+            renderResults(qsInput.value);
+          });
+          qsInput.addEventListener('keydown', function(e) {
+            if (e.isComposing || e.keyCode === 229) return;
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              closeQs();
+            } else if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              if (flatEntries.length > 0) {
+                selectedIdx = (selectedIdx + 1) % flatEntries.length;
+                updateActiveRow();
+              }
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              if (flatEntries.length > 0) {
+                selectedIdx = (selectedIdx - 1 + flatEntries.length) % flatEntries.length;
+                updateActiveRow();
+              }
+            } else if (e.key === 'Enter') {
+              e.preventDefault();
+              var picked = flatEntries[selectedIdx];
+              if (picked) {
+                closeQs();
+                if (picked.action) picked.action();
+                else if (picked.href) window.location.href = picked.href;
+              }
+            }
+          });
+        }
+      });
+    }
+
     if (window === window.top) {
       document.addEventListener('keydown', function(e) {
         if (e.repeat || e.isComposing || e.keyCode === 229) return;
+        var pathTarget = (typeof e.composedPath === 'function') ? e.composedPath()[0] : null;
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyK') {
+          if (isTextInputTarget(document.activeElement) || isTextInputTarget(pathTarget)) return;
+          e.preventDefault();
+          openQuickSwitcher();
+          return;
+        }
         var sc = activeThemeShortcut;
         if (!sc || !sc.code || e.code !== sc.code) return;
         if (e.altKey !== !!sc.alt || e.shiftKey !== !!sc.shift || e.ctrlKey !== !!sc.ctrl || e.metaKey !== !!sc.meta) return;
-        var pathTarget = (typeof e.composedPath === 'function') ? e.composedPath()[0] : null;
         if (isTextInputTarget(document.activeElement) || isTextInputTarget(pathTarget)) return;
         if (typeof getPairedPresetId !== 'function') return;
 
@@ -5616,8 +6771,14 @@
       'active_preset', 'card_radius', 'vibe_soft_night',
       'vibe_wallpaper_url', 'vibe_wallpaper_opacity', 'vibe_wallpaper_blur',
       'vibe_sidebar_bg_url', 'vibe_sidebar_bg_opacity', 'vibe_sidebar_bg_blur',
-      'custom_theme_colors', 'saved_user_palettes', 'vibe_open_new_tab', 'vibe_theme_shortcut', 'vibe_timezone'
+      'custom_theme_colors', 'saved_user_palettes', 'vibe_open_new_tab', 'vibe_theme_shortcut', 'vibe_timezone', 'vibe_assignment_notes'
     ], function(res) {
+      if (res && res.vibe_assignment_notes && typeof res.vibe_assignment_notes === 'object') {
+        try {
+          var mergedNotes = Object.assign({}, getAssignmentNotes(), res.vibe_assignment_notes);
+          localStorage.setItem('vibe_assignment_notes', JSON.stringify(mergedNotes));
+        } catch (e) {}
+      }
       if (res && res.vibe_timezone) {
         activeTimeZoneSetting = res.vibe_timezone;
         try { localStorage.setItem('vibe_cached_timezone', activeTimeZoneSetting); } catch (e) {}
@@ -5686,6 +6847,12 @@
       enhanceCalendarEvents(presetId);
       initTodoReformatter(presetId);
       injectCourseNavBar(presetId);
+      mountAssignmentPageNoteCard();
+      if (!window.__vibeNoteNavBound) {
+        window.__vibeNoteNavBound = true;
+        window.addEventListener('popstate', function() { setTimeout(mountAssignmentPageNoteCard, 120); });
+        window.addEventListener('hashchange', function() { setTimeout(mountAssignmentPageNoteCard, 120); });
+      }
       cleanupObsoleteWidgets();
       syncCanvasLayout();
     });
@@ -5694,6 +6861,19 @@
       try {
         chrome.storage.onChanged.addListener(function(changes, area) {
           if (area === 'local' && isExtensionContextValid()) {
+            if (changes.vibe_assignment_notes && changes.vibe_assignment_notes.newValue) {
+              try {
+                localStorage.setItem('vibe_assignment_notes', JSON.stringify(changes.vibe_assignment_notes.newValue));
+              } catch (e) {}
+              var pageCard = document.getElementById('vibe-page-note-card');
+              if (pageCard) {
+                var pKey = pageCard.getAttribute('data-note-key');
+                var pIn = pageCard.querySelector('#vibe-page-note-input');
+                if (pKey && pIn && document.activeElement !== pIn) {
+                  pIn.value = changes.vibe_assignment_notes.newValue[pKey] || '';
+                }
+              }
+            }
             if (changes.vibe_open_new_tab !== undefined) {
               defaultOpenNewTab = !!changes.vibe_open_new_tab.newValue;
               try { localStorage.setItem('vibe_open_new_tab', defaultOpenNewTab ? 'true' : 'false'); } catch(e) {}
@@ -5874,6 +7054,7 @@
               localStorage.removeItem('vibe_cached_preset');
               localStorage.removeItem('vibe_cached_radius');
               localStorage.removeItem('vibe_cached_wp_url');
+              localStorage.removeItem('vibe_cached_wallpaper');
               localStorage.removeItem('vibe_cached_sidebar_url');
             } catch (e) {}
             cachedPlannerItems = null;
@@ -5946,23 +7127,11 @@
         });
       } catch (e) {}
     }
-
-    window.addEventListener('message', function(ev) {
-      if (!ev || ev.source !== window || !ev.data) return;
-      if (ev.data.type === 'VIBE_SET_STORAGE') {
-        safeStorageSet(ev.data.payload, function() {
-          var pId = (ev.data.payload && ev.data.payload.active_preset) || DEFAULT_PRESET_ID;
-          var pObj = (typeof PRESETS !== 'undefined' && PRESETS[pId]) ? PRESETS[pId] : null;
-          if (pObj) applyPresetTheme(pObj);
-          applyCardHeroColors(pId);
-        });
-      }
-    });
   }
 
   var observerTimeout = null;
   var isApplyingTheme = false;
-function attachObserver() {
+  function attachObserver() {
     if (!isCanvasPage()) return;
     var observer = new MutationObserver(function(mutations) {
       if (isApplyingTheme) return;
@@ -5974,17 +7143,16 @@ function attachObserver() {
         if (!el || typeof el.closest !== 'function') continue;
         if (
           el.closest('#vibe-side-duo') ||
-          el.closest('#vibe-pomodoro-pill') ||
-          el.closest('#vibe-pomodoro-popover') ||
-          el.closest('#vibe-pomodoro-squircle') ||
           el.closest('#vibe-course-nav') ||
           el.closest('#canvas-vibe-dynamic-styles') ||
-          el.closest('#canvas-vibe-ink-overlay') ||
           el.closest('.vibe-toast') ||
-          el.closest('.vibe-grade-spark-tooltip') ||
+          el.closest('#vibe-undo-toast') ||
           el.closest('#vibe-wallpaper-layer') ||
           el.closest('#vibe-sidebar-bg-layer') ||
-          el.closest('#vibe-gpa-school-card')
+          el.closest('#vibe-gpa-school-card') ||
+          el.closest('#vibe-gpa-modal-backdrop') ||
+          el.closest('#vibe-qs-backdrop') ||
+          el.closest('#vibe-photo-modal-overlay')
         ) {
           continue;
         }
@@ -5995,9 +7163,7 @@ function attachObserver() {
 
       if (observerTimeout) clearTimeout(observerTimeout);
       observerTimeout = setTimeout(function() {
-        if (!isExtensionContextValid()) return;
-        hideNativeTodoList();
-        applyCourseRedirectsAndRenaming();
+        if (document.hidden || !isExtensionContextValid()) return;
         safeStorageGet([
           'active_preset', 'custom_theme_colors',
           'vibe_sidebar_bg_url', 'vibe_sidebar_bg_opacity', 'vibe_sidebar_bg_blur', 'vibe_wallpaper_url'
@@ -6005,6 +7171,8 @@ function attachObserver() {
           var activeId = (res && res.active_preset) || localStorage.getItem('vibe_cached_preset') || DEFAULT_PRESET_ID;
           isApplyingTheme = true;
           try {
+            hideNativeTodoList();
+            applyCourseRedirectsAndRenaming();
             applyCardHeroColors(activeId);
             applySidebarTheme(activeId);
             applySidebarBackground(
@@ -6022,28 +7190,28 @@ function attachObserver() {
               injectCourseNavBar(activeId);
             }
           } finally {
-            setTimeout(function() { isApplyingTheme = false; }, 120);
+            setTimeout(function() { isApplyingTheme = false; }, 180);
           }
         });
-      }, 60);
+      }, 250);
     });
 
     var root = document.getElementById('application') || document.getElementById('main') || document.body || document.documentElement;
     if (root) { observer.observe(root, { childList: true, subtree: true }); }
   }
 
+  var activeMountInterval = null;
   function startMountRetentionGuard() {
+    if (isSubframe || activeMountInterval) return;
     var mountAttempts = 0;
     var stableTicks = 0;
-    var mountInterval = setInterval(function() {
+    activeMountInterval = setInterval(function() {
       mountAttempts++;
       if (mountAttempts > 40) {
-        clearInterval(mountInterval);
+        clearInterval(activeMountInterval);
+        activeMountInterval = null;
         return;
       }
-
-      sanitizeFilesAndTables();
-      autoAdaptContentContrast();
 
       var rightSide = document.getElementById('right-side') || document.getElementById('right-side-wrapper');
       var duo = document.getElementById('vibe-side-duo');
@@ -6054,7 +7222,8 @@ function attachObserver() {
       if (isHeaderSettled && isDuoSettled) {
         stableTicks++;
         if (stableTicks >= 3) {
-          clearInterval(mountInterval);
+          clearInterval(activeMountInterval);
+          activeMountInterval = null;
           return;
         }
       } else {
@@ -6149,9 +7318,11 @@ function attachObserver() {
   // Instant 0ms execution at document_start
   init();
   sanitizeFilesAndTables();
-  attachObserver();
-  startMountRetentionGuard();
-  attachNavigationListeners();
+  if (!isSubframe) {
+    attachObserver();
+    startMountRetentionGuard();
+    attachNavigationListeners();
+  }
 
   // Backup pass when DOM is fully loaded
   if (document.readyState === 'loading') {
@@ -6159,19 +7330,60 @@ function attachObserver() {
       init();
       sanitizeFilesAndTables();
       autoAdaptContentContrast();
-      startMountRetentionGuard();
+      if (!isSubframe) startMountRetentionGuard();
     });
   } else {
-    init();
-    sanitizeFilesAndTables();
     autoAdaptContentContrast();
-    startMountRetentionGuard();
   }
   window.addEventListener('load', function() {
     autoAdaptContentContrast();
     setTimeout(autoAdaptContentContrast, 500);
     setTimeout(autoAdaptContentContrast, 1500);
   });
+
+  if (!window.__vibeCalDismissGuard) {
+    window.__vibeCalDismissGuard = true;
+    var justClosedPopoverAt = 0;
+    function getOpenCalPopover() {
+      var list = document.querySelectorAll('.event-details[id^="popover-"], .qtip');
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].offsetWidth > 0 && list[i].offsetHeight > 0 && !list[i].closest('.ui-dialog')) {
+          return list[i];
+        }
+      }
+      return null;
+    }
+    function closeCalPopover(pop) {
+      if (!pop) return;
+      var closeBtn = pop.querySelector('.close_event_link, .qtip-close, button[aria-label="Close"], [title="Close"]');
+      if (closeBtn) closeBtn.click();
+      else pop.style.display = 'none';
+    }
+    ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(function(evtName) {
+      document.addEventListener(evtName, function(ev) {
+        if (!document.body || !document.body.classList.contains('calendar')) return;
+        var now = Date.now();
+        if ((evtName === 'mouseup' || evtName === 'click') && (now - justClosedPopoverAt) < 450) {
+          if (ev.target && ev.target.closest('#calendar-app .fc-view-container')) {
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+          }
+          return;
+        }
+        var openPop = getOpenCalPopover();
+        if (!openPop) return;
+        if (ev.target && ev.target.closest('.event-details, .qtip, .fc-event, .ui-dialog')) return;
+        if (ev.target && ev.target.closest('#calendar-app .fc-view-container')) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          if (evtName === 'pointerdown' || evtName === 'mousedown') {
+            justClosedPopoverAt = now;
+            closeCalPopover(openPop);
+          }
+        }
+      }, true);
+    });
+  }
 
   // Universal Middle Click, Triple Click & New Tab delegator for Course Cards & Due Rows with 400ms debounce
   var lastOpenTabTime = 0;
@@ -6219,4 +7431,371 @@ function attachObserver() {
       }
     }
   }, true);
+
+  function extractActiveThemeColors() {
+    try {
+      var cs = getComputedStyle(document.documentElement);
+      var g = function(name) { return (cs.getPropertyValue(name) || '').trim() || null; };
+      var bg = g('--bcbackground-0');
+      var surface = g('--bccards') || g('--bcbackground-1');
+      var accent = g('--bcaccent') || g('--bclinks') || g('--bcbuttons');
+      if (!bg && !surface && !accent) return null;
+      return {
+        bg: bg,
+        surface: surface,
+        surfaceMuted: g('--bcbackground-2'),
+        border: g('--bcborders'),
+        text: g('--bctext-0'),
+        text2: g('--bctext-1') || g('--bctext-2'),
+        accent: accent
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function buildCanvasSyncPayload() {
+    var now = new Date();
+    var startIso = new Date(now.getTime() - 7 * 86400000).toISOString();
+    var endIso = new Date(now.getTime() + 90 * 86400000).toISOString();
+    var csrfMatch = document.cookie.match(/(?:^|;\s*)_csrf_token=([^;]+)/);
+    var headers = { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+    if (csrfMatch) headers['X-CSRF-Token'] = decodeURIComponent(csrfMatch[1]);
+    var fetchOpts = { credentials: 'same-origin', headers: headers };
+
+    var [coursesRes, plannerRes, todoRes] = await Promise.all([
+      fetch('/api/v1/courses?enrollment_state=active&per_page=100', fetchOpts),
+      fetch('/api/v1/planner/items?start_date=' + encodeURIComponent(startIso) + '&end_date=' + encodeURIComponent(endIso) + '&per_page=100', fetchOpts),
+      fetch('/api/v1/users/self/todo?per_page=100', fetchOpts)
+    ]);
+
+    if (!plannerRes.ok && !todoRes.ok) {
+      var fallbackList = Array.isArray(cachedPlannerItems) && cachedPlannerItems.length > 0 ? cachedPlannerItems : null;
+      if (!fallbackList && typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+        fallbackList = await new Promise(function(resolve) {
+          chrome.storage.local.get(['vibe_cached_tasks'], function(r) {
+            resolve((r && Array.isArray(r.vibe_cached_tasks) && r.vibe_cached_tasks.length > 0) ? r.vibe_cached_tasks : null);
+          });
+        });
+      }
+      if (fallbackList) {
+        return {
+          version: 1,
+          syncedAtUtc: new Date().toISOString(),
+          source: 'cloud',
+          items: fallbackList.map(function(c) {
+            var pType = c.plannableType || c.type || 'assignment';
+            var pId = String(c.id || c.key || Math.random()).replace(/[^a-zA-Z0-9_-]/g, '');
+            var rawDate = c.dateISO || c.dateObj;
+            var dueIso = null;
+            if (rawDate) {
+              var dt = new Date(rawDate);
+              if (!isNaN(dt.getTime())) dueIso = dt.toISOString();
+            }
+            return {
+              id: pType + '_' + pId,
+              plannableId: pId,
+              plannableType: pType,
+              title: c.title || 'Task',
+              courseId: null,
+              courseName: c.course || null,
+              courseCode: c.course || null,
+              dueAtUtc: dueIso,
+              submitted: false,
+              pointsPossible: typeof c.points === 'number' ? c.points : null,
+              htmlUrl: c.href && c.href !== '#' ? (c.href.startsWith('http') ? c.href : location.origin + c.href) : null
+            };
+          })
+        };
+      }
+      throw new Error('Canvas API HTTP ' + plannerRes.status + ' — refresh Canvas tab or log in again');
+    }
+
+    var courses = coursesRes.ok ? await coursesRes.json() : [];
+    var planner = plannerRes.ok ? await plannerRes.json() : [];
+    var todos = todoRes.ok ? await todoRes.json() : [];
+
+    var dismissedMap = typeof getDismissedTasks === 'function' ? getDismissedTasks() : {};
+    var completedMap = typeof getManuallyCompletedTasks === 'function' ? getManuallyCompletedTasks() : {};
+
+    var courseMap = {};
+    if (Array.isArray(courses)) {
+      courses.forEach(function(c) {
+        if (c && c.id) courseMap[String(c.id)] = c;
+      });
+    }
+
+    // Fetch recent assignment submissions across active courses so scores & grades sync to phone
+    var activeCourseIds = Object.keys(courseMap).slice(0, 8);
+    var assignmentSubById = {};
+    var recentGradedAssignments = [];
+    var fourteenDaysAgoMs = Date.now() - 14 * 86400000;
+    try {
+      var assignLists = await Promise.all(activeCourseIds.map(function(cid) {
+        return fetch('/api/v1/courses/' + cid + '/assignments?include[]=submission&order_by=due_at&per_page=50', fetchOpts)
+          .then(function(r) { return r.ok ? r.json() : []; })
+          .then(function(list) { return { cid: cid, list: Array.isArray(list) ? list : [] }; })
+          .catch(function() { return { cid: cid, list: [] }; });
+      }));
+      assignLists.forEach(function(entry) {
+        entry.list.forEach(function(a) {
+          if (!a || !a.id) return;
+          var sub = a.submission;
+          var parsedSG = sub && typeof parseScoreAndGrade === 'function'
+            ? parseScoreAndGrade(sub, a.points_possible)
+            : { isGraded: false, isSubmitted: false, score: null, grade: null };
+          var info = {
+            cid: entry.cid,
+            assignment: a,
+            score: typeof parsedSG.score === 'number' ? parsedSG.score : null,
+            grade: parsedSG.grade ? String(parsedSG.grade) : null,
+            graded: !!parsedSG.isGraded,
+            submitted: !!(parsedSG.isSubmitted || parsedSG.isGraded || (sub && sub.workflow_state === 'pending_review')),
+            gradedAtMs: sub && sub.graded_at ? new Date(sub.graded_at).getTime() : 0
+          };
+          assignmentSubById[String(a.id)] = info;
+          if (info.graded && (info.gradedAtMs >= fourteenDaysAgoMs || (a.due_at && new Date(a.due_at).getTime() >= fourteenDaysAgoMs))) {
+            recentGradedAssignments.push(info);
+          }
+        });
+      });
+    } catch (e) {}
+
+    var activePresetForColors = localStorage.getItem('vibe_cached_preset') || DEFAULT_PRESET_ID;
+    function resolveCourseColor(courseName, cid, title) {
+      try {
+        if (typeof detectCourseSubject === 'function' && typeof getCourseColor === 'function') {
+          var subj = detectCourseSubject((courseName || '') + ' ' + (title || ''));
+          return getCourseColor(activePresetForColors, subj, 0, courseName, cid);
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    var validTypes = { assignment: 1, quiz: 1, discussion_topic: 1, planner_note: 1, calendar_event: 1, todo: 1 };
+    var startOfTodayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    var byId = {};
+
+    if (Array.isArray(planner)) {
+      planner.forEach(function(p) {
+        if (!p || p.plannable_type === 'announcement') return;
+        var pType = validTypes[p.plannable_type] ? p.plannable_type : 'assignment';
+        var pObj = p.plannable || {};
+        var pId = p.plannable_id || pObj.id;
+        var title = (pObj.title || pObj.name || '').trim();
+        if (!pId || !title) return;
+        var cid = p.course_id ? String(p.course_id) : null;
+        var cInfo = cid ? courseMap[cid] : null;
+        var cName = (cInfo && cInfo.name) || p.context_name || null;
+        var sub = p.submissions || {};
+        var aInfo = assignmentSubById[String(pId)] || (pObj.assignment_id ? assignmentSubById[String(pObj.assignment_id)] : null);
+        var itemKeyLower = (pType + '_' + pId).toLowerCase();
+        var submitted = !!(sub.submitted || sub.graded || sub.excused || (aInfo && aInfo.submitted));
+        var done = !!(dismissedMap[itemKeyLower] || completedMap[itemKeyLower] || (p.planner_override && p.planner_override.marked_complete));
+        var dueAt = pObj.due_at || p.plannable_date || null;
+        var dueMs = dueAt ? new Date(dueAt).getTime() : NaN;
+        if (!submitted && !done && !isNaN(dueMs) && dueMs < startOfTodayMs) return;
+        var rawUrl = p.html_url || null;
+        var normUrl = rawUrl ? (/^https?:\/\//i.test(rawUrl) ? rawUrl : location.origin + rawUrl) : null;
+        var key = pType + '_' + pId;
+        byId[key] = {
+          id: key,
+          plannableId: String(pId),
+          plannableType: pType,
+          title: title,
+          courseId: cid,
+          courseName: cName,
+          courseCode: (cInfo && cInfo.course_code) || null,
+          courseColor: resolveCourseColor(cName, cid, title),
+          dueAtUtc: dueAt,
+          submitted: submitted,
+          done: done,
+          graded: !!(sub.graded || (aInfo && aInfo.graded)),
+          score: aInfo ? aInfo.score : null,
+          grade: aInfo ? aInfo.grade : null,
+          pointsPossible: typeof pObj.points_possible === 'number' ? pObj.points_possible : null,
+          htmlUrl: normUrl
+        };
+      });
+    }
+
+    recentGradedAssignments.forEach(function(info) {
+      var a = info.assignment;
+      var pType = a.is_quiz_assignment ? 'quiz' : 'assignment';
+      var key = pType + '_' + a.id;
+      if (byId[key]) return;
+      var cInfo = courseMap[info.cid] || null;
+      var cName = (cInfo && cInfo.name) || null;
+      byId[key] = {
+        id: key,
+        plannableId: String(a.id),
+        plannableType: pType,
+        title: (a.name || 'Assignment').trim(),
+        courseId: info.cid,
+        courseName: cName,
+        courseCode: (cInfo && cInfo.course_code) || null,
+        courseColor: resolveCourseColor(cName, info.cid, a.name),
+        dueAtUtc: a.due_at || null,
+        submitted: true,
+        graded: info.graded,
+        score: info.score,
+        grade: info.grade,
+        pointsPossible: typeof a.points_possible === 'number' ? a.points_possible : null,
+        htmlUrl: a.html_url || (location.origin + '/courses/' + info.cid + '/assignments/' + a.id)
+      };
+    });
+
+    if (Array.isArray(todos)) {
+      todos.forEach(function(t) {
+        if (!t || !t.assignment) return;
+        var a = t.assignment;
+        var pType = a.is_quiz_assignment ? 'quiz' : 'assignment';
+        var pId = a.id;
+        var title = (a.name || '').trim();
+        if (!pId || !title) return;
+        var key = pType + '_' + pId;
+        if (byId[key] || byId['assignment_' + pId] || byId['quiz_' + pId]) return;
+        var dueMs = a.due_at ? new Date(a.due_at).getTime() : NaN;
+        if (!isNaN(dueMs) && dueMs < startOfTodayMs) return;
+        var cid = t.course_id ? String(t.course_id) : null;
+        var cInfo = cid ? courseMap[cid] : null;
+        var cName = (cInfo && cInfo.name) || t.context_name || null;
+        var itemKeyLower = key.toLowerCase();
+        var done = !!(dismissedMap[itemKeyLower] || completedMap[itemKeyLower]);
+        var rawUrl = t.html_url || a.html_url || null;
+        var normUrl = rawUrl ? (/^https?:\/\//i.test(rawUrl) ? rawUrl : location.origin + rawUrl) : null;
+        byId[key] = {
+          id: key,
+          plannableId: String(pId),
+          plannableType: pType,
+          title: title,
+          courseId: cid,
+          courseName: cName,
+          courseCode: (cInfo && cInfo.course_code) || null,
+          courseColor: resolveCourseColor(cName, cid, title),
+          dueAtUtc: a.due_at || null,
+          submitted: false,
+          done: done,
+          pointsPossible: typeof a.points_possible === 'number' ? a.points_possible : null,
+          htmlUrl: normUrl
+        };
+      });
+    }
+
+    var customTasksList = typeof getCustomTasks === 'function' ? getCustomTasks() : [];
+    customTasksList.forEach(function(ct) {
+      if (!ct || !ct.key || !ct.title) return;
+      var itemKeyLower = String(ct.key).toLowerCase();
+      if (dismissedMap[itemKeyLower]) return;
+      var dt = parseCustomTaskDate(ct.date, ct.time);
+      byId[ct.key] = {
+        id: ct.key,
+        plannableId: String(ct.key),
+        plannableType: 'todo',
+        title: ct.title,
+        courseId: null,
+        courseName: 'Personal',
+        courseCode: 'Personal',
+        courseColor: null,
+        dueAtUtc: dt.toISOString(),
+        submitted: false,
+        done: !!completedMap[itemKeyLower],
+        pointsPossible: null,
+        htmlUrl: null
+      };
+    });
+
+    return {
+      version: 1,
+      syncedAtUtc: new Date().toISOString(),
+      source: 'cloud',
+      theme: extractActiveThemeColors(),
+      items: Object.values(byId)
+    };
+  }
+
+  if (!isSubframe && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
+    chrome.runtime.onMessage.addListener(function(msg, sender, sendResponse) {
+      if (!msg || msg.type !== 'VIBE_PULL_CANVAS_SYNC') return false;
+      (async function() {
+        try {
+          var payload = await buildCanvasSyncPayload();
+          sendResponse({ ok: true, payload: payload });
+        } catch (err) {
+          sendResponse({ ok: false, error: err && err.message ? err.message : 'Failed reading Canvas' });
+        }
+      })();
+      return true;
+    });
+  }
+
+  // Pull phone-completed IDs on load + throttled auto-sync to phone (max once per 24h)
+  if (!isSubframe && typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local && chrome.runtime && chrome.runtime.sendMessage) {
+    chrome.storage.local.get(['vibe_phone_sync'], function(res) {
+      var cfg = (res && res.vibe_phone_sync) || {};
+      if (!(cfg.token || '').trim()) return;
+
+      // Reconcile phone-completed IDs into local completed + dismissed maps
+      chrome.runtime.sendMessage({ type: 'VIBE_PULL_DONE_IDS' }, function(pullResp) {
+        void chrome.runtime.lastError;
+        if (pullResp && pullResp.ok && Array.isArray(pullResp.doneIds)) {
+          try {
+            var map = getManuallyCompletedTasks();
+            var prevCloud = {};
+            try {
+              var rawPrev = localStorage.getItem('vibe_cloud_done_ids');
+              if (rawPrev) JSON.parse(rawPrev).forEach(function(id) { prevCloud[id] = true; });
+            } catch (e) {}
+            var nextCloudSet = {};
+            var changed = false;
+
+            for (var i = 0; i < pullResp.doneIds.length; i++) {
+              var id = pullResp.doneIds[i];
+              if (!id) continue;
+              nextCloudSet[id] = true;
+              if (!map[id]) {
+                map[id] = { key: id, title: id, isCompleted: true, grade: 'Complete', completedAt: Date.now() };
+                changed = true;
+              }
+              saveDismissedTask(id, true);
+            }
+
+            // If an item was previously synced from cloud and is now unchecked on phone, uncheck it locally too
+            Object.keys(prevCloud).forEach(function(oldId) {
+              if (!nextCloudSet[oldId] && map[oldId]) {
+                delete map[oldId];
+                unDismissTask(oldId);
+                changed = true;
+              }
+            });
+
+            localStorage.setItem('vibe_cloud_done_ids', JSON.stringify(pullResp.doneIds));
+            if (changed) {
+              localStorage.setItem('vibe_completed_tasks_v1', JSON.stringify(map));
+              lastGradedFetchTime = 0;
+              var activeId = localStorage.getItem('vibe_cached_preset') || DEFAULT_PRESET_ID;
+              if (typeof initTodoReformatter === 'function') initTodoReformatter(activeId);
+            }
+          } catch (e) {}
+        }
+      });
+
+      if (!cfg.autosync) return;
+      var last = parseInt(localStorage.getItem('vibe_last_phone_autosync') || '0', 10);
+      if (Date.now() - last < 24 * 60 * 60 * 1000) return;
+      localStorage.setItem('vibe_last_phone_autosync', String(Date.now()));
+      setTimeout(async function() {
+        try {
+          var payload = await buildCanvasSyncPayload();
+          chrome.runtime.sendMessage({ type: 'VIBE_AUTO_SYNC', payload: payload }, function(resp) {
+            if (!resp || !resp.ok) {
+              localStorage.setItem('vibe_last_phone_autosync', String(last));
+            }
+          });
+        } catch (e) {
+          localStorage.setItem('vibe_last_phone_autosync', String(last));
+        }
+      }, 2500);
+    });
+  }
 })();

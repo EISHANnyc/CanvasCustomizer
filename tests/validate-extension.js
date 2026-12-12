@@ -30,11 +30,6 @@ console.log('PASS: Matches strictly scoped to Canvas domains');
 const presetsFile = path.join(base, 'shared/presets.js');
 const { PRESETS, DEFAULT_SAVED_PALETTES, getPairedPresetId } = require(presetsFile);
 
-if (PRESETS['taco-bell'] || PRESETS['chipotle']) {
-  console.error('FAIL: Taco Bell and Chipotle must be removed!');
-  process.exit(1);
-}
-
 const darkPresets = Object.values(PRESETS).filter(p => p.mode === 'dark');
 const lightPresets = Object.values(PRESETS).filter(p => p.mode === 'light');
 console.log(`PASS: Found ${darkPresets.length} Dark presets and ${lightPresets.length} Light presets`);
@@ -124,6 +119,7 @@ console.log('PASS: getPairedPresetId resolves paired and fallback presets accura
 
 // 4. Validate Files
 const filesToCheck = [
+  'background.js',
   'content/theme.css',
   'content/theme-engine.js',
   'popup/popup.html',

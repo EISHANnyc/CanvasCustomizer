@@ -31,6 +31,7 @@ jobs:
 
       - name: Syntax Check JavaScript
         run: |
+          node -c background.js
           node -c content/theme-engine.js
           node -c popup/popup.js
           node -c shared/presets.js

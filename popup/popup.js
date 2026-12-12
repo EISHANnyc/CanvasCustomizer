@@ -1,23 +1,11 @@
 document.addEventListener('DOMContentLoaded', function() {
 
-  // ── Auto-Restore Recovered Presets & Wallpaper if storage is fresh ──
-  var RECOVERED_SEEDS = {
-    saved_user_palettes: (typeof DEFAULT_SAVED_PALETTES !== 'undefined' ? DEFAULT_SAVED_PALETTES : []),
-    card_radius: 16,
-    active_preset: "dracula-night"
-  };
-
+  // ── Auto-Restore Recovered Presets if storage is fresh ──
   try {
-    chrome.storage.local.get(['saved_user_palettes', 'vibe_wallpaper_url'], function(seedCheck) {
-      var updates = {};
+    chrome.storage.local.get(['saved_user_palettes'], function(seedCheck) {
       if (!seedCheck.saved_user_palettes || !seedCheck.saved_user_palettes.length) {
-        updates.saved_user_palettes = RECOVERED_SEEDS.saved_user_palettes;
-      }
-
-      if (Object.keys(updates).length > 0) {
-        chrome.storage.local.set(updates, function() {
-          console.log('[CanvasCustomizer] Auto-restored user presets & wallpaper from backup!', updates);
-        });
+        var defaultPalettes = (typeof DEFAULT_SAVED_PALETTES !== 'undefined' ? DEFAULT_SAVED_PALETTES : []);
+        chrome.storage.local.set({ saved_user_palettes: defaultPalettes });
       }
     });
   } catch(e) {}
@@ -26,15 +14,12 @@ document.addEventListener('DOMContentLoaded', function() {
   var radiusSlider = document.getElementById('radius-slider');
   var radiusVal = document.getElementById('radius-val');
   var resetBtn = document.getElementById('reset-btn');
-  var restoreBtn = document.getElementById('restore-btn');
   var softNightToggle = document.getElementById('soft-night-toggle');
   var openNewTabToggle = document.getElementById('open-new-tab-toggle');
   var gpaToggle = document.getElementById('gpa-toggle');
   var gpaColorInput = document.getElementById('gpa-color-input');
   var gpaColorResetBtn = document.getElementById('gpa-color-reset-btn');
   var gpaColorRow = document.getElementById('gpa-color-row');
-  var nicknameList = document.getElementById('nickname-list');
-  var addNicknameBtn = document.getElementById('add-nickname-btn');
 
   // Wallpaper elements
   var uploadWallpaperBtn = document.getElementById('upload-wallpaper-btn');
@@ -65,9 +50,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
   var presets = (typeof PRESETS !== 'undefined') ? PRESETS : {};
   var activePresetId = 'linen-day';
-  var customNicknames = {};
-  var courseImages = {};
-  var discoveredCourses = [];
   var customThemeColors = null;
   var openCustomDotIndex = null;
   var savedUserPalettes = [];
@@ -437,13 +419,52 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   function renderGroups() {
+    if (!groupList) return;
     groupList.replaceChildren();
+    var isOptionsSurface = document.body.classList.contains('options-page');
+    var currentP = presets[activePresetId];
+    var currentIsDark = (currentP && currentP.mode === 'dark');
+
     GROUPS.forEach(function(group) {
       var dayP = presets[group.day];
       var nightP = presets[group.night];
       if (!dayP && !nightP) return;
       var isDayActive = activePresetId === group.day;
       var isNightActive = activePresetId === group.night;
+
+      if (!isOptionsSurface) {
+        var targetId = currentIsDark ? (group.night || group.day) : (group.day || group.night);
+        var targetP = presets[targetId] || nightP || dayP;
+        var cardBtn = document.createElement('button');
+        cardBtn.type = 'button';
+        cardBtn.className = 'theme-compact-card' + ((isDayActive || isNightActive) ? ' is-active' : '');
+        cardBtn.addEventListener('click', function() {
+          selectPreset(targetId);
+        });
+
+        var dotWrap = document.createElement('span');
+        dotWrap.className = 'compact-card-dots';
+        var cCols = (group.id === 'custom' && customThemeColors)
+          ? Object.assign({}, targetP.colors, customThemeColors)
+          : targetP.colors;
+        var bgDot = document.createElement('span');
+        bgDot.className = 'compact-dot';
+        bgDot.style.background = (cCols && cCols['background-0']) || '#222';
+        var accDot = document.createElement('span');
+        accDot.className = 'compact-dot';
+        accDot.style.background = (cCols && (cCols['accent'] || cCols['links'])) || '#E57B60';
+        dotWrap.appendChild(bgDot);
+        dotWrap.appendChild(accDot);
+
+        var labelSpan = document.createElement('span');
+        labelSpan.className = 'compact-card-label';
+        labelSpan.textContent = group.label;
+
+        cardBtn.appendChild(dotWrap);
+        cardBtn.appendChild(labelSpan);
+        groupList.appendChild(cardBtn);
+        return;
+      }
 
       var row = document.createElement('div');
       row.className = 'theme-group-row' + (isDayActive || isNightActive ? ' has-active' : '');
@@ -852,6 +873,292 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
+  // ── Sync to Phone (Canvas Reminder) ────────────────────────
+  var phoneIpInput = document.getElementById('phone-sync-ip');
+  var phoneTokenInput = document.getElementById('phone-sync-token');
+  var phoneSyncBtn = document.getElementById('phone-sync-btn');
+  var phoneExportBtn = document.getElementById('phone-export-btn');
+  var phoneCopyTokenBtn = document.getElementById('phone-copy-token-btn');
+  var phoneNewCodeBtn = document.getElementById('phone-new-code-btn');
+  var phoneAutosyncToggle = document.getElementById('phone-autosync-toggle');
+  var phoneSyncStatus = document.getElementById('phone-sync-status');
+
+  var phoneCodeBadge = document.getElementById('phone-code-badge');
+
+  function setPhoneStatus(msg, isError) {
+    if (!phoneSyncStatus) return;
+    phoneSyncStatus.textContent = msg;
+    phoneSyncStatus.style.color = isError ? '#ef4444' : '';
+  }
+
+  function generateHexToken() {
+    var alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+    var arr = new Uint8Array(6);
+    crypto.getRandomValues(arr);
+    return Array.from(arr, function(b) { return alphabet[b % alphabet.length]; }).join('');
+  }
+
+  function tryParseQrJson() {
+    if (!phoneTokenInput) return;
+    var raw = phoneTokenInput.value.trim();
+    if (raw.startsWith('{') && raw.endsWith('}')) {
+      try {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.token === 'string') {
+          phoneTokenInput.value = parsed.token.trim();
+          if (phoneIpInput && typeof parsed.ip === 'string' && parsed.ip.trim()) {
+            phoneIpInput.value = parsed.ip.trim();
+          }
+          setPhoneStatus('QR JSON loaded ✓', false);
+        }
+      } catch (e) { /* ignore partial JSON */ }
+    }
+  }
+
+  var cachedPhoneCfg = { ip: '', token: '', autosync: false };
+
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+    chrome.storage.local.get(['vibe_phone_sync'], function(res) {
+      var cfg = (res && res.vibe_phone_sync) || {};
+      var tok = cfg.token || generateHexToken();
+      if (!cfg.token) {
+        chrome.storage.local.set({ vibe_phone_sync: { ip: cfg.ip || '', token: tok, autosync: !!cfg.autosync } });
+      }
+      cachedPhoneCfg = { ip: cfg.ip || '', token: tok, autosync: !!cfg.autosync };
+      if (phoneCodeBadge) phoneCodeBadge.textContent = tok.length <= 12 ? 'Code: ' + tok : 'Code: ' + tok.slice(0, 6) + '…';
+      if (phoneIpInput && cfg.ip) phoneIpInput.value = cfg.ip;
+      if (phoneTokenInput) phoneTokenInput.value = tok;
+      if (phoneAutosyncToggle) phoneAutosyncToggle.checked = !!cfg.autosync;
+    });
+  }
+
+  function savePhoneConfig() {
+    tryParseQrJson();
+    if (!phoneTokenInput && !phoneIpInput && !phoneAutosyncToggle) return;
+    cachedPhoneCfg = {
+      ip: phoneIpInput ? phoneIpInput.value.trim() : cachedPhoneCfg.ip,
+      token: phoneTokenInput ? phoneTokenInput.value.trim() : cachedPhoneCfg.token,
+      autosync: phoneAutosyncToggle ? !!phoneAutosyncToggle.checked : cachedPhoneCfg.autosync
+    };
+    if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
+    chrome.storage.local.set({ vibe_phone_sync: cachedPhoneCfg });
+  }
+  if (phoneIpInput) phoneIpInput.addEventListener('change', savePhoneConfig);
+  if (phoneTokenInput) {
+    phoneTokenInput.addEventListener('input', tryParseQrJson);
+    phoneTokenInput.addEventListener('change', savePhoneConfig);
+  }
+  if (phoneAutosyncToggle) phoneAutosyncToggle.addEventListener('change', savePhoneConfig);
+  if (phoneNewCodeBtn) {
+    phoneNewCodeBtn.addEventListener('click', function() {
+      var shortCode = generateHexToken();
+      if (phoneTokenInput) phoneTokenInput.value = shortCode;
+      cachedPhoneCfg.token = shortCode;
+      savePhoneConfig();
+      setPhoneStatus('New 6-char code: ' + shortCode + ' — enter in Phone Settings', false);
+    });
+  }
+  if (phoneCopyTokenBtn) {
+    phoneCopyTokenBtn.addEventListener('click', function() {
+      var tok = (phoneTokenInput ? phoneTokenInput.value.trim() : '') || cachedPhoneCfg.token;
+      if (!tok) return;
+      navigator.clipboard.writeText(tok).then(function() {
+        setPhoneStatus('Token copied — paste into Phone Settings ✓', false);
+      }).catch(function() {
+        setPhoneStatus('Select and copy token from the box', true);
+      });
+    });
+  }
+
+  function pullCanvasPayloadFromTab(cb) {
+    if (typeof chrome === 'undefined' || !chrome.tabs) {
+      cb(new Error('Open a Canvas tab first'));
+      return;
+    }
+    var canvasHostRe = /instructure\.com|canvas\.sfu\.ca|canvaslms\.com/i;
+    chrome.tabs.query({ active: true, currentWindow: true }, function(activeTabs) {
+      var active = activeTabs && activeTabs[0];
+      if (active && active.id && active.url && canvasHostRe.test(active.url)) {
+        chrome.tabs.sendMessage(active.id, { type: 'VIBE_PULL_CANVAS_SYNC' }, function(resp) {
+          if (chrome.runtime.lastError || !resp || !resp.ok) {
+            cb(new Error((resp && resp.error) || 'Refresh your Canvas tab and try again'));
+            return;
+          }
+          cb(null, resp.payload);
+        });
+        return;
+      }
+      chrome.tabs.query({ url: ['https://*.instructure.com/*', 'https://canvas.sfu.ca/*', 'https://*.canvaslms.com/*'] }, function(canvasTabs) {
+        if (chrome.runtime.lastError) {
+          cb(new Error('Open a Canvas tab first'));
+          return;
+        }
+        var target = canvasTabs && canvasTabs[0];
+        if (!target || !target.id) {
+          cb(new Error('Open a Canvas tab first'));
+          return;
+        }
+        chrome.tabs.sendMessage(target.id, { type: 'VIBE_PULL_CANVAS_SYNC' }, function(resp) {
+          if (chrome.runtime.lastError || !resp || !resp.ok) {
+            cb(new Error((resp && resp.error) || 'Refresh your Canvas tab and try again'));
+            return;
+          }
+          cb(null, resp.payload);
+        });
+      });
+    });
+  }
+
+  async function postToPhone(url, token, payload) {
+    var ctrl = new AbortController();
+    var t = setTimeout(function() { ctrl.abort(); }, 10000);
+    try {
+      var resp = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token
+        },
+        body: JSON.stringify(payload),
+        signal: ctrl.signal
+      });
+      return resp;
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  if (phoneSyncBtn) {
+    phoneSyncBtn.addEventListener('click', function() {
+      savePhoneConfig();
+      var ip = (phoneIpInput ? phoneIpInput.value.trim() : '') || cachedPhoneCfg.ip;
+      var token = (phoneTokenInput ? phoneTokenInput.value.trim() : '') || cachedPhoneCfg.token;
+      if (!token) {
+        setPhoneStatus('Paste your pairing token from Phone Settings', true);
+        return;
+      }
+      setPhoneStatus('Pulling Canvas tasks...', false);
+      pullCanvasPayloadFromTab(async function(err, payload) {
+        if (err) {
+          setPhoneStatus(err.message, true);
+          return;
+        }
+        var targets = [
+          { url: 'https://canvas-reminder-sync.canvas-reminder-sync-01104b.workers.dev/sync', source: 'cloud' }
+        ];
+        if (ip) targets.push({ url: 'http://' + ip + ':8787/sync', source: 'lan' });
+        targets.push({ url: 'http://localhost:8787/sync', source: 'usb' });
+
+        for (var i = 0; i < targets.length; i++) {
+          var tgt = targets[i];
+          try {
+            payload.source = tgt.source;
+            var r = await postToPhone(tgt.url, token, payload);
+            if (r.ok) {
+              var j = await r.json();
+              setPhoneStatus('Synced ' + (j.count || payload.items.length) + ' tasks via ' + tgt.source.toUpperCase() + ' ✓', false);
+              return;
+            }
+            if (r.status === 401) {
+              setPhoneStatus('Wrong pairing token (401)', true);
+              return;
+            }
+          } catch (e) {
+            // fall through to next transport
+          }
+        }
+        setPhoneStatus('Phone unreachable — open Canvas Reminder app or run adb forward', true);
+      });
+    });
+  }
+
+  if (phoneExportBtn) {
+    phoneExportBtn.addEventListener('click', function() {
+      setPhoneStatus('Pulling Canvas tasks...', false);
+      pullCanvasPayloadFromTab(function(err, payload) {
+        if (err) {
+          setPhoneStatus(err.message, true);
+          return;
+        }
+        payload.source = 'manual';
+        var dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(payload, null, 2));
+        var a = document.createElement('a');
+        a.setAttribute('href', dataStr);
+        a.setAttribute('download', 'canvas_tasks_sync.json');
+        a.click();
+        setPhoneStatus('Exported ' + payload.items.length + ' tasks ✓', false);
+      });
+    });
+  }
+
+  // ── Full Settings Backup & Restore ─────────────────────────
+  var exportAllBtn = document.getElementById('export-all-btn');
+  var importAllBtn = document.getElementById('import-all-btn');
+  var importAllInput = document.getElementById('import-all-input');
+  var backupStatusMsg = document.getElementById('backup-status-msg');
+
+  function setBackupStatus(msg, isError) {
+    if (!backupStatusMsg) return;
+    backupStatusMsg.textContent = msg;
+    backupStatusMsg.style.color = isError ? '#ef4444' : '';
+    setTimeout(function() {
+      if (backupStatusMsg) {
+        backupStatusMsg.style.removeProperty('color');
+        backupStatusMsg.textContent = 'Export or restore all settings, palettes, GPA & shortcuts';
+      }
+    }, 3000);
+  }
+
+  if (exportAllBtn) {
+    exportAllBtn.addEventListener('click', function() {
+      if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
+      chrome.storage.local.get(null, function(allData) {
+        var payload = {
+          app: 'CanvasCustomizer',
+          exportedAt: new Date().toISOString(),
+          settings: allData || {}
+        };
+        var dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(payload, null, 2));
+        var a = document.createElement('a');
+        a.setAttribute('href', dataStr);
+        a.setAttribute('download', 'CanvasCustomizer_Full_Backup.json');
+        a.click();
+        setBackupStatus('Full backup exported ✓', false);
+      });
+    });
+  }
+
+  if (importAllBtn && importAllInput) {
+    importAllBtn.addEventListener('click', function() {
+      importAllInput.value = '';
+      importAllInput.click();
+    });
+    importAllInput.addEventListener('change', function(e) {
+      var file = e.target.files && e.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function(evt) {
+        try {
+          var parsed = JSON.parse(evt.target.result);
+          var dataToRestore = (parsed && parsed.settings && typeof parsed.settings === 'object') ? parsed.settings : parsed;
+          if (!dataToRestore || typeof dataToRestore !== 'object' || Array.isArray(dataToRestore)) {
+            setBackupStatus('Invalid full backup JSON file.', true);
+            return;
+          }
+          if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+            chrome.storage.local.set(dataToRestore, function() {
+              setBackupStatus('All settings restored ✓ (reloading...)', false);
+              setTimeout(function() { window.location.reload(); }, 600);
+            });
+          }
+        } catch (err) {
+          setBackupStatus('Could not read JSON: ' + err.message, true);
+        }
+      };
+      reader.readAsText(file);
+    });
+  }
+
   function selectPreset(presetId) {
     activePresetId = presetId;
     if (presetId.indexOf('custom') !== -1 && extractedWallpaperColors && extractedWallpaperColors.length > 0) {
@@ -997,20 +1304,6 @@ document.addEventListener('DOMContentLoaded', function() {
       });
     }
   }
-  function oldSendLiveParam_unused(key, val) {
-    if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.query) {
-      try {
-        chrome.tabs.query({ active: true, currentWindow: true }, function(tabs) {
-          if (tabs && tabs[0] && tabs[0].id) {
-            chrome.tabs.sendMessage(tabs[0].id, { type: 'VIBE_LIVE_PARAM', key: key, value: val }, function() {
-              if (chrome.runtime.lastError) {}
-            });
-          }
-        });
-      } catch(e) {}
-    }
-  }
-
   if (sidebarBgOpacitySlider) {
     sidebarBgOpacitySlider.addEventListener('input', function() {
       var val = parseInt(sidebarBgOpacitySlider.value, 10);
@@ -1043,6 +1336,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // ── Wallpaper Handlers ─────────────────────────────────────
   function updateWallpaperUI(url, opacity, blur) {
+    if (!wallpaperControls || !clearWallpaperBtn || !uploadWallpaperBtn) return;
     if (url) {
       wallpaperControls.style.display = 'flex';
       clearWallpaperBtn.style.display = 'inline-block';
@@ -1685,9 +1979,6 @@ document.addEventListener('DOMContentLoaded', function() {
         var defAccent = (currP && currP.colors && (currP.colors.accent || currP.colors.links)) || '#457354';
         gpaColorInput.value = (res && res.vibe_gpa_bg_color) ? res.vibe_gpa_bg_color : defAccent;
       }
-      customNicknames = (res && res.course_nicknames) || {};
-      courseImages = (res && res.course_images) || {};
-      discoveredCourses = (res && res.discovered_courses) || [];
 
       updateWallpaperUI(
         res && res.vibe_wallpaper_url,
@@ -1858,7 +2149,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   function updateQuickAccentUI(col) {
     if (!col) {
-      var catalog = (typeof PRESET_THEMES !== 'undefined') ? PRESET_THEMES : {};
+      var catalog = (typeof PRESETS !== 'undefined') ? PRESETS : {};
       var curP = catalog[activePresetId] || catalog['pal-matcha-latte'];
       col = (curP && curP.colors && (curP.colors.accent || curP.colors.links)) || '#8EB894';
     }
@@ -1973,8 +2264,6 @@ document.addEventListener('DOMContentLoaded', function() {
         if (gpaColorRow) gpaColorRow.style.display = 'flex';
       }
       if (gpaColorInput) gpaColorInput.value = '#457354';
-      customNicknames = {};
-      courseImages = {};
       customThemeColors = null;
       openCustomDotIndex = null;
       updateWallpaperUI('', 25, 0);
@@ -2079,6 +2368,60 @@ document.addEventListener('DOMContentLoaded', function() {
       if (!holdTriggered) {
         cancelHold();
       }
+    });
+  }
+
+  // Separate Restore Hidden Tasks button in options.html
+  var restoreTasksBtn = document.getElementById('restore-tasks-btn');
+  if (restoreTasksBtn) {
+    restoreTasksBtn.addEventListener('click', function() {
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+        chrome.storage.local.set({
+          vibe_dismissed_tasks_v2: {},
+          vibe_dismissed_graded_v1: {},
+          vibe_completed_tasks_v1: {},
+          vibe_dismissed_tasks: [],
+          vibe_dismissed_todo: {},
+          vibe_dismissed_graded: {},
+          vibe_restore_signal: Date.now()
+        }, function() {
+          chrome.tabs.query({ active: true, currentWindow: true }, function(tabs) {
+            if (tabs && tabs[0] && tabs[0].id) {
+              try { chrome.tabs.sendMessage(tabs[0].id, { action: 'restore_tasks', type: 'RESTORE_TASKS' }, function() {}); } catch (e) {}
+            }
+          });
+          restoreTasksBtn.textContent = 'Tasks Restored ✓';
+          setTimeout(function() { restoreTasksBtn.textContent = 'Restore Hidden Tasks'; }, 1800);
+        });
+      }
+    });
+  }
+
+  // Popup -> Options page launchers
+  function openStudioOptions() {
+    if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.openOptionsPage) {
+      chrome.runtime.openOptionsPage();
+    } else if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL) {
+      window.open(chrome.runtime.getURL('options/options.html'));
+    }
+  }
+  var openOptionsBtn = document.getElementById('open-options-btn');
+  if (openOptionsBtn) openOptionsBtn.addEventListener('click', openStudioOptions);
+  var openOptionsLink = document.getElementById('open-options-link');
+  if (openOptionsLink) openOptionsLink.addEventListener('click', openStudioOptions);
+
+  // Unified Backdrops [Page Wallpaper | Sidebar Backdrop] switcher in options.html
+  var backdropSwitchBtns = document.querySelectorAll('.backdrop-switch-btn');
+  var backdropPagePanel = document.getElementById('backdrop-panel-page');
+  var backdropSidebarPanel = document.getElementById('backdrop-panel-sidebar');
+  if (backdropSwitchBtns.length > 0 && backdropPagePanel && backdropSidebarPanel) {
+    backdropSwitchBtns.forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var target = btn.getAttribute('data-target');
+        backdropSwitchBtns.forEach(function(b) { b.classList.toggle('active', b === btn); });
+        backdropPagePanel.style.display = target === 'page' ? 'block' : 'none';
+        backdropSidebarPanel.style.display = target === 'sidebar' ? 'block' : 'none';
+      });
     });
   }
 });

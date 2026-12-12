@@ -32,6 +32,10 @@
 
 /* CanvasCustomizer Apple Design Standard Stylesheet (Anti-Slop, Pure Human Craft) */
 :root {
+  --vibe-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --vibe-ease-spring: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077 24.4%, 1.087 28.4%, 1.079, 1.045 36.2%, 1.011 42.1%, 0.996 47.4%, 0.991 53.7%, 1.001 70.6%, 1);
+  interpolate-size: allow-keywords;
+  view-transition-name: none;
   --bcbackground-0: #F5F0E8;
   --bcbackground-1: #EDE5DA;
   --bcbackground-2: #E2D8CA;
@@ -151,8 +155,6 @@ header#header.ic-app-header,
   inset: 0 !important;
   background-color: var(--bcsidebar) !important;
   opacity: 0.85 !important;
-  backdrop-filter: blur(24px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
   transition: background-color 0.2s ease !important;
 }
 
@@ -389,8 +391,6 @@ div[data-testid="dashboard-cards"] {
   box-sizing: border-box !important;
   background-color: color-mix(in srgb, var(--bccards, var(--bcbackground-1)) 90%, transparent) !important;
   background: color-mix(in srgb, var(--bccards, var(--bcbackground-1)) 90%, transparent) !important;
-  backdrop-filter: blur(28px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
   border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.1)) !important;
   border-radius: var(--bc-card-radius, 14px) !important;
   overflow: hidden !important;
@@ -501,8 +501,6 @@ h3.ic-DashboardCard__header-title,
 .ic-DashboardCard__header-button,
 button.ic-DashboardCard__header-button {
   background: rgba(0, 0, 0, 0.38) !important;
-  backdrop-filter: blur(8px) !important;
-  -webkit-backdrop-filter: blur(8px) !important;
   border-radius: 50% !important;
   width: 28px !important;
   height: 28px !important;
@@ -528,163 +526,6 @@ button.ic-DashboardCard__header-button {
 .ic-DashboardCard__header-button svg {
   color: #ffffff !important;
   fill: #ffffff !important;
-}
-
-.vibe-urgent-badge {
-  display: none !important;
-}
-
-.vibe-urgent-badge .vibe-urgent-class-dot {
-  display: none !important;
-}
-
-.vibe-urgent-chip {
-  display: inline-flex !important;
-  align-items: center !important;
-  font-size: 9.5px !important;
-  font-weight: 650 !important;
-  padding: 1.5px 5.5px !important;
-  border-radius: 4px !important;
-  letter-spacing: -0.01em !important;
-  line-height: 1.2 !important;
-  flex-shrink: 0 !important;
-  white-space: nowrap !important;
-}
-
-.vibe-urgent-chip.vibe-urgency-critical {
-  background: rgba(225, 29, 72, 0.12) !important;
-  color: #BE123C !important;
-  border: 1px solid rgba(225, 29, 72, 0.25) !important;
-  font-weight: 700 !important;
-}
-
-.vibe-urgent-chip.vibe-urgency-high {
-  background: rgba(217, 119, 6, 0.12) !important;
-  color: #B45309 !important;
-  border: 1px solid rgba(217, 119, 6, 0.25) !important;
-}
-
-.vibe-urgent-chip.vibe-urgency-soon {
-  background: rgba(202, 138, 4, 0.12) !important;
-  color: #854D0E !important;
-  border: 1px solid rgba(202, 138, 4, 0.25) !important;
-}
-
-.vibe-urgent-chip.vibe-urgency-approaching {
-  background: rgba(120, 113, 108, 0.1) !important;
-  color: #57534E !important;
-  border: 1px solid rgba(120, 113, 108, 0.2) !important;
-  font-weight: 600 !important;
-}
-
-.vibe-urgent-chip.vibe-urgency-relaxed {
-  background: rgba(0, 0, 0, 0.04) !important;
-  color: #78716C !important;
-  border: 1px solid rgba(0, 0, 0, 0.08) !important;
-}
-
-.vibe-urgent-chip.vibe-urgency-notice {
-  background: rgba(99, 102, 241, 0.12) !important;
-  color: #4338CA !important;
-  border: 1px solid rgba(99, 102, 241, 0.25) !important;
-}
-
-.vibe-urgent-chip.vibe-urgency-locked {
-  background: rgba(0, 0, 0, 0.04) !important;
-  color: #A8A29E !important;
-  border: 1px solid rgba(0, 0, 0, 0.08) !important;
-}
-
-/* Dark mode chip adjustments */
-[data-theme-mode="dark"] .vibe-urgent-chip.vibe-urgency-critical,
-.dark-theme .vibe-urgent-chip.vibe-urgency-critical {
-  background: rgba(255, 69, 58, 0.2) !important;
-  color: #FF6961 !important;
-  border-color: rgba(255, 69, 58, 0.4) !important;
-}
-
-[data-theme-mode="dark"] .vibe-urgent-chip.vibe-urgency-high,
-.dark-theme .vibe-urgent-chip.vibe-urgency-high {
-  background: rgba(255, 159, 10, 0.2) !important;
-  color: #FFB340 !important;
-  border-color: rgba(255, 159, 10, 0.4) !important;
-}
-
-[data-theme-mode="dark"] .vibe-urgent-chip.vibe-urgency-approaching,
-.dark-theme .vibe-urgent-chip.vibe-urgency-approaching {
-  background: rgba(255, 255, 255, 0.1) !important;
-  color: #E7E5E4 !important;
-  border-color: rgba(255, 255, 255, 0.2) !important;
-}
-
-.vibe-urgent-title {
-  font-size: 11px !important;
-  font-weight: 500 !important;
-  color: var(--bctext-1) !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  white-space: nowrap !important;
-  max-width: 160px !important;
-  line-height: 1.2 !important;
-}
-
-[data-theme-mode="dark"] .vibe-urgent-title,
-.dark-theme .vibe-urgent-title {
-  color: var(--bctext-1) !important;
-}
-
-.vibe-urgent-badge.vibe-urgent-caughtup {
-  background: transparent !important;
-  border: none !important;
-  padding: 0 !important;
-  gap: 5px !important;
-}
-
-[data-theme-mode="dark"] .vibe-urgent-badge.vibe-urgent-caughtup,
-.dark-theme .vibe-urgent-badge.vibe-urgent-caughtup {
-  background: transparent !important;
-  border: none !important;
-}
-
-.vibe-urgent-badge.vibe-urgent-caughtup .vibe-urgent-dot {
-  width: 5px !important;
-  height: 5px !important;
-  background: #10B981 !important;
-  border-radius: 50% !important;
-}
-
-.vibe-urgent-badge.vibe-urgent-caughtup .vibe-urgent-label {
-  font-size: 10.5px !important;
-  font-weight: 600 !important;
-  color: #10B981 !important;
-}
-
-[data-theme-mode="dark"] .vibe-urgent-badge.vibe-urgent-caughtup .vibe-urgent-label,
-.dark-theme .vibe-urgent-badge.vibe-urgent-caughtup .vibe-urgent-label {
-  color: #34D399 !important;
-}
-
-.vibe-urgent-dot {
-  width: 6px !important;
-  height: 6px !important;
-  border-radius: 50% !important;
-  background-color: currentColor !important;
-  flex-shrink: 0 !important;
-}
-
-.vibe-urgent-badge.vibe-urgent-imminent .vibe-urgent-dot {
-  animation: vibeUrgentPulse 1.5s infinite ease-in-out !important;
-}
-
-@keyframes vibeUrgentPulse {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.4); opacity: 0.6; }
-}
-
-.vibe-urgent-label {
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  white-space: nowrap !important;
 }
 
 /* Apple Design Floating Undo Toast */
@@ -825,8 +666,6 @@ button.ic-DashboardCard__header-button {
   z-index: 10 !important;
   background: rgba(255, 255, 255, 0.92) !important;
   color: #18181b !important;
-  backdrop-filter: blur(12px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(12px) saturate(180%) !important;
   border: 1px solid rgba(255, 255, 255, 0.6) !important;
   border-radius: 999px !important;
   padding: 3px 9px !important;
@@ -1234,6 +1073,33 @@ body[class*="quizzes"] #right-side-wrapper {
   z-index: 50 !important;
 }
 
+#right-side-wrapper,
+#right-side,
+#submission_details {
+  background: var(--bcbackground-0, transparent) !important;
+  background-color: var(--bcbackground-0, transparent) !important;
+}
+
+#add_comment_form i,
+#add_comment_form svg,
+#submission_details .add_media_comment i,
+#submission_details .add_media_comment svg {
+  color: inherit !important;
+  fill: currentColor !important;
+}
+
+#add_comment_form img,
+#submission_details .add_media_comment img,
+.submission-details-comments img {
+  opacity: 0.78 !important;
+}
+
+.vibe-theme-dark #add_comment_form img,
+.vibe-theme-dark #submission_details .add_media_comment img,
+.vibe-theme-dark .submission-details-comments img {
+  filter: brightness(0) invert(1) opacity(0.88) !important;
+}
+
 #right-side {
   width: 100% !important;
   min-width: 100% !important;
@@ -1258,8 +1124,6 @@ body[class*="quizzes"] #right-side-wrapper {
   min-width: 0 !important;
   background-color: color-mix(in srgb, var(--bccards, var(--bcbackground-1)) 90%, transparent) !important;
   background: color-mix(in srgb, var(--bccards, var(--bcbackground-1)) 90%, transparent) !important;
-  backdrop-filter: blur(28px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
   border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.12)) !important;
   border-radius: 18px !important;
   padding: 14px 14px 10px !important;
@@ -1321,8 +1185,8 @@ body:not(.primary-nav-expanded) div[class*="question-nav"] {
 .quiz_sortable,
 .question_holder,
 form#submit_quiz_form {
-  max-width: 1040px !important;
-  margin-left: 0 !important;
+  max-width: 860px !important;
+  margin-left: auto !important;
   margin-right: auto !important;
   box-sizing: border-box !important;
 }
@@ -1619,6 +1483,7 @@ html.vibe-theme-light #questions .question {
 .question .question_name {
   font-size: 16px !important;
   font-weight: 700 !important;
+  padding-left: 28px !important;
   color: var(--bctext-0, #111111) !important;
 }
 
@@ -1773,36 +1638,113 @@ html.vibe-theme-light #questions .question {
 }
 
 /* Quiz rich editor / TinyMCE / Canvas RCE iframe & toolbar */
-.vibe-theme-dark .question .mce-tinymce,
-.vibe-theme-dark .question .tox-tinymce,
-.vibe-theme-dark .question .mce-panel,
-.vibe-theme-dark .question .tox {
+.vibe-theme-dark .ic-RichContentEditor,
+.vibe-theme-dark .RceHtmlEditor,
+.vibe-theme-dark [class*="RCEStatusBar"],
+.vibe-theme-dark [class*="RceStatusBar"],
+.vibe-theme-dark [class*="rce-status"],
+.vibe-theme-dark .mce-tinymce,
+.vibe-theme-dark .tox-tinymce,
+.vibe-theme-dark .mce-panel,
+.vibe-theme-dark .tox,
+.vibe-theme-dark .tox .tox-editor-container,
+.vibe-theme-dark .tox .tox-editor-header,
+.vibe-theme-dark .tox .tox-anchorbar,
+.vibe-theme-dark .tox .tox-throbber {
   background: var(--bccards, #1C1C1E) !important;
+  background-color: var(--bccards, #1C1C1E) !important;
+  border-color: var(--bcborders, rgba(255, 255, 255, 0.18)) !important;
+  color: var(--bctext-0, #FFFFFF) !important;
+}
+
+.vibe-theme-dark .ic-RichContentEditor,
+.vibe-theme-dark .tox-tinymce {
   border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.18)) !important;
   border-radius: 8px !important;
+  overflow: hidden !important;
+}
+
+.vibe-theme-dark .tox .tox-menubar,
+.vibe-theme-dark .tox .tox-statusbar,
+.vibe-theme-dark .tox .tox-statusbar__text-container,
+.vibe-theme-dark .tox .tox-statusbar__path,
+.vibe-theme-dark .tox .tox-statusbar__right-container,
+.vibe-theme-dark .tox .tox-statusbar__resize-handle {
+  background: var(--bcbackground-1, #18181b) !important;
+  background-color: var(--bcbackground-1, #18181b) !important;
+  border-color: var(--bcborders, rgba(255, 255, 255, 0.12)) !important;
+  color: var(--bctext-1, #D4D4D8) !important;
+}
+
+.vibe-theme-dark .tox .tox-mbtn,
+.vibe-theme-dark .tox .tox-mbtn__select-label,
+.vibe-theme-dark .tox .tox-statusbar__path-item,
+.vibe-theme-dark .tox .tox-statusbar__wordcount,
+.vibe-theme-dark .tox .tox-statusbar a,
+.vibe-theme-dark .tox .tox-statusbar button {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--bctext-1, #D4D4D8) !important;
+}
+
+.vibe-theme-dark .tox .tox-mbtn:hover,
+.vibe-theme-dark .tox .tox-mbtn--active,
+.vibe-theme-dark .tox .tox-mbtn:focus-visible {
+  background: var(--bcbuttons, rgba(255, 255, 255, 0.1)) !important;
+  background-color: var(--bcbuttons, rgba(255, 255, 255, 0.1)) !important;
   color: var(--bctext-0, #FFFFFF) !important;
 }
 
-.vibe-theme-dark .question .mce-toolbar-grp,
-.vibe-theme-dark .question .tox-toolbar,
-.vibe-theme-dark .question .tox-toolbar__group {
-  background: var(--bcbuttons, rgba(255, 255, 255, 0.05)) !important;
-  border-bottom: 1px solid var(--bcborders, rgba(255, 255, 255, 0.12)) !important;
+.vibe-theme-dark .mce-toolbar-grp,
+.vibe-theme-dark .tox .tox-toolbar,
+.vibe-theme-dark .tox .tox-toolbar-overlord,
+.vibe-theme-dark .tox .tox-toolbar__primary,
+.vibe-theme-dark .tox .tox-toolbar__overflow,
+.vibe-theme-dark .tox .tox-toolbar__group {
+  background: var(--bcbackground-2, #262629) !important;
+  background-color: var(--bcbackground-2, #262629) !important;
+  border-color: var(--bcborders, rgba(255, 255, 255, 0.12)) !important;
   color: var(--bctext-0, #FFFFFF) !important;
 }
 
-.vibe-theme-dark .question .mce-edit-area,
-.vibe-theme-dark .question .tox-edit-area,
-.vibe-theme-dark .question .tox-edit-area__iframe {
+.vibe-theme-dark .tox .tox-tbtn,
+.vibe-theme-dark .tox .tox-tbtn--select,
+.vibe-theme-dark .tox .tox-split-button,
+.vibe-theme-dark .tox .tox-split-button .tox-tbtn {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--bctext-0, #FFFFFF) !important;
+  border-color: transparent !important;
+}
+
+.vibe-theme-dark .tox .tox-tbtn:hover,
+.vibe-theme-dark .tox .tox-tbtn--enabled,
+.vibe-theme-dark .tox .tox-split-button:hover {
+  background: var(--bcbuttons, rgba(255, 255, 255, 0.12)) !important;
+  background-color: var(--bcbuttons, rgba(255, 255, 255, 0.12)) !important;
+  color: var(--bctext-0, #FFFFFF) !important;
+}
+
+.vibe-theme-dark .tox .tox-tbtn svg,
+.vibe-theme-dark .tox .tox-tbtn svg path:not(.tox-icon-text-color__color):not([fill="none"]),
+.vibe-theme-dark .tox .tox-statusbar svg {
+  fill: var(--bctext-0, #FFFFFF) !important;
+  color: var(--bctext-0, #FFFFFF) !important;
+}
+
+.vibe-theme-dark .mce-edit-area,
+.vibe-theme-dark .tox .tox-edit-area,
+.vibe-theme-dark .tox .tox-edit-area__iframe {
   background: var(--bccards, #141416) !important;
+  background-color: var(--bccards, #141416) !important;
   color: var(--bctext-0, #FFFFFF) !important;
 }
 
 /* Flag / bookmark question icon aligned inside header */
 .question .flag_question {
   position: absolute !important;
-  top: 25px !important;
-  left: 26px !important;
+  top: 21px !important;
+  left: 24px !important;
   margin: 0 !important;
   cursor: pointer !important;
   opacity: 0.55 !important;
@@ -1917,8 +1859,6 @@ div.muted-notice,
 #quiz_show .muted-notice {
   background-color: color-mix(in srgb, var(--bccards, var(--bcbackground-1)) 86%, transparent) !important;
   background: color-mix(in srgb, var(--bccards, var(--bcbackground-1)) 86%, transparent) !important;
-  backdrop-filter: blur(24px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
   border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.12)) !important;
   border-radius: var(--bc-card-radius, 14px) !important;
   padding: 20px 24px !important;
@@ -1956,8 +1896,6 @@ body.quizzes #right-side,
   box-sizing: border-box !important;
   background-color: color-mix(in srgb, var(--bccards, var(--bcbackground-1)) 86%, transparent) !important;
   background: color-mix(in srgb, var(--bccards, var(--bcbackground-1)) 86%, transparent) !important;
-  backdrop-filter: blur(24px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
   border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.12)) !important;
   border-radius: var(--bc-card-radius, 14px) !important;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06) !important;
@@ -2107,7 +2045,7 @@ body.quizzes #right-side a:not(.btn) {
   font-weight: 600 !important;
   text-decoration: none !important;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15) !important;
-  transition: all 0.15s ease !important;
+  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease !important;
 }
 
 .vibe-quiz-page #right-side a:not(.btn):hover,
@@ -2204,45 +2142,6 @@ html.vibe-theme-dark .vibe-dashboard-page #right-side .button-sidebar-wide, html
     flex-direction: column !important;
   }
 }
-
-.vibe-todo-header {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  margin-bottom: 9px !important;
-  padding-bottom: 7px !important;
-  border-bottom: 1px solid var(--bcborders) !important;
-}
-
-.vibe-todo-title {
-  font-size: 10.5px !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.05em !important;
-  text-transform: uppercase !important;
-  color: var(--bctext-0) !important;
-  display: flex !important;
-  align-items: center !important;
-  gap: 5px !important;
-}
-
-.vibe-todo-title svg {
-  width: 13px !important;
-  height: 13px !important;
-  stroke: var(--bcaccent, #0A84FF) !important;
-}
-
-.vibe-todo-count {
-  font-size: 9px !important;
-  font-weight: 700 !important;
-  padding: 2px 6px !important;
-  border-radius: 8px !important;
-  background-color: var(--bcbackground-1) !important;
-  color: var(--bctext-1) !important;
-  border: 1px solid var(--bcborders) !important;
-  white-space: nowrap !important;
-  font-variant-numeric: tabular-nums !important;
-}
-
 
 .vibe-todo-list,
 .vibe-graded-list {
@@ -2545,142 +2444,12 @@ html.vibe-theme-dark .vibe-dashboard-page #right-side .button-sidebar-wide, html
   display: inline-block !important;
 }
 
-.vibe-graded-date-inline {
-  font-size: 9.5px !important;
-  font-weight: 600 !important;
-  color: var(--bctext-1) !important;
-  opacity: 0.75 !important;
-  text-transform: none !important;
-  white-space: nowrap !important;
-  flex-shrink: 0 !important;
-  margin-left: auto !important;
-}
-
-.vibe-todo-date-tag,
-.vibe-graded-badge {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  text-align: center !important;
-  font-size: 9.5px !important;
-  font-weight: 700 !important;
-  padding: 2.5px 8px !important;
-  min-height: 19px !important;
-  box-sizing: border-box !important;
-  border-radius: 5px !important;
-  white-space: nowrap !important;
-  flex-shrink: 0 !important;
-  line-height: 1 !important;
-  border: 1px solid transparent !important;
-  font-variant-numeric: tabular-nums !important;
-  letter-spacing: -0.01em !important;
-}
-
-.vibe-todo-date-tag {
-  background-color: var(--bcbackground-2) !important;
-  color: var(--bctext-1) !important;
-  border-color: var(--bcborders) !important;
-}
-
-/* Urgency Countdown Chip Levels (Color-coded by Due Date) */
-.vibe-todo-date-tag.vibe-urgency-critical {
-  background-color: rgba(255, 69, 58, 0.16) !important;
-  color: #FF453A !important;
-  border-color: rgba(255, 69, 58, 0.38) !important;
-  box-shadow: 0 0 8px rgba(255, 69, 58, 0.14) !important;
-  font-weight: 800 !important;
-}
-
-.vibe-todo-date-tag.vibe-urgency-high,
-.vibe-todo-date-tag.vibe-date-today {
-  background-color: rgba(255, 159, 10, 0.16) !important;
-  color: #FF9F0A !important;
-  border-color: rgba(255, 159, 10, 0.38) !important;
-  font-weight: 700 !important;
-}
-
-.vibe-todo-date-tag.vibe-urgency-soon,
-.vibe-todo-date-tag.vibe-date-tomorrow {
-  background-color: rgba(255, 214, 10, 0.16) !important;
-  color: #D4A700 !important;
-  border-color: rgba(255, 214, 10, 0.35) !important;
-  font-weight: 700 !important;
-}
-
-.vibe-todo-date-tag.vibe-urgency-approaching {
-  background-color: var(--bcbackground-2, rgba(120, 113, 108, 0.08)) !important;
-  color: var(--bctext-1, #57534E) !important;
-  border-color: var(--bcborders, rgba(120, 113, 108, 0.2)) !important;
-  font-weight: 600 !important;
-}
-
-.vibe-todo-date-tag.vibe-urgency-relaxed {
-  background-color: var(--bcbackground-2, rgba(0, 0, 0, 0.04)) !important;
-  color: var(--bctext-2) !important;
-  border-color: var(--bcborders) !important;
-  font-weight: 500 !important;
-  opacity: 0.85 !important;
-}
-
-.vibe-todo-date-tag.vibe-urgency-notice,
-.vibe-todo-date-tag.vibe-date-announcement {
-  background-color: rgba(94, 92, 230, 0.14) !important;
-  color: #5E5CE6 !important;
-  border-color: rgba(94, 92, 230, 0.3) !important;
-}
-
-.vibe-todo-date-tag.vibe-urgency-locked,
-.vibe-todo-date-tag.vibe-date-locked {
-  background-color: var(--bcbackground-2) !important;
-  color: var(--bctext-2) !important;
-  border-color: var(--bcborders) !important;
-  opacity: 0.8 !important;
-}
-
-.vibe-badge-pending {
-  background-color: rgba(255, 214, 10, 0.16) !important;
-  color: #D4A700 !important;
-  border-color: rgba(255, 214, 10, 0.35) !important;
-}
-
 .vibe-todo-empty {
   font-size: 11.5px !important;
   color: var(--bctext-1) !important;
   text-align: center !important;
   padding: 24px 10px !important;
   line-height: 1.45 !important;
-}
-
-.vibe-todo-footer {
-  margin-top: 10px !important;
-  padding-top: 8px !important;
-  border-top: 1px solid var(--bcborders) !important;
-  text-align: center !important;
-}
-
-.vibe-todo-cal-btn {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-  font-size: 11px !important;
-  font-weight: 600 !important;
-  color: var(--bctext-1) !important;
-  text-decoration: none !important;
-  padding: 5px 12px !important;
-  border-radius: 6px !important;
-  background-color: var(--bcbackground-1) !important;
-  border: 1px solid var(--bcborders) !important;
-  transition: all 0.12s ease !important;
-}
-
-.vibe-todo-cal-btn:hover {
-  color: var(--bcaccent, var(--bclinks)) !important;
-  background-color: var(--bcbackground-2) !important;
-  border-color: var(--bcaccent, var(--bclinks)) !important;
-}
-
-.vibe-todo-cal-btn:active {
-  transform: scale(0.98) !important;
 }
 
 /* ==========================================================================
@@ -2793,7 +2562,7 @@ html.vibe-theme-dark .vibe-dashboard-page #right-side .button-sidebar-wide, html
   transform: none !important;
   color: var(--bctext-2) !important;
   opacity: 0.65 !important;
-  transition: all 0.12s ease !important;
+  transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.12s ease, border-color 0.12s ease !important;
   box-sizing: border-box !important;
 }
 
@@ -2951,10 +2720,21 @@ html.vibe-theme-dark .vibe-dashboard-page #right-side .button-sidebar-wide, html
   background: transparent !important;
   cursor: pointer !important;
   padding: 0 !important;
+  margin: 0 !important;
+  line-height: 0 !important;
+  box-sizing: border-box !important;
   flex-shrink: 0 !important;
-  transition: all 0.14s ease !important;
+  transition: transform 0.14s ease, opacity 0.14s ease, background-color 0.14s ease, border-color 0.14s ease !important;
   color: transparent !important;
   z-index: 5 !important;
+}
+.vibe-minimal-check svg {
+  display: block !important;
+  width: 10px !important;
+  height: 10px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  flex-shrink: 0 !important;
 }
 
 /* Expanded invisible click hitbox so user never misses the checkmark */
@@ -2979,6 +2759,39 @@ html.vibe-theme-dark .vibe-dashboard-page #right-side .button-sidebar-wide, html
   background-color: #10B981 !important;
   border-color: #10B981 !important;
   color: #FFFFFF !important;
+}
+.vibe-minimal-check.checked.vibe-check-manual {
+  background-color: rgba(16, 185, 129, 0.2) !important;
+  border-color: rgba(16, 185, 129, 0.72) !important;
+  color: #34D399 !important;
+  opacity: 0.84 !important;
+  cursor: pointer !important;
+}
+.vibe-minimal-check.checked.vibe-check-manual:hover {
+  opacity: 1 !important;
+  background-color: rgba(16, 185, 129, 0.34) !important;
+  transform: scale(1.12) !important;
+}
+.vibe-fly-ghost {
+  position: fixed !important;
+  z-index: 999999 !important;
+  pointer-events: none !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 8px 10px !important;
+  border-radius: 12px !important;
+  background: var(--bccards, var(--bcbackground-1, #1f1b24)) !important;
+  border: 1px solid color-mix(in srgb, var(--bcaccent-0, #e57b60) 45%, var(--bcborders, rgba(255, 255, 255, 0.16))) !important;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.34), 0 2px 8px rgba(0, 0, 0, 0.2) !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+  contain: layout style paint !important;
+  transform-origin: center center !important;
+  will-change: transform, opacity !important;
+}
+.vibe-minimal-row {
+  contain: layout style !important;
 }
 
 .vibe-minimal-body {
@@ -3095,7 +2908,7 @@ html.vibe-theme-dark .vibe-dashboard-page #right-side .button-sidebar-wide, html
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  transition: all 0.12s ease !important;
+  transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.12s ease, border-color 0.12s ease !important;
 }
 
 .vibe-minimal-row:hover .vibe-minimal-dismiss {
@@ -3445,8 +3258,6 @@ html.vibe-has-wallpaper .ic-Dashboard-header h2 {
 
 html.vibe-has-wallpaper .ic-DashboardCard {
   background-color: color-mix(in srgb, var(--bccards, #ffffff) 88%, transparent) !important;
-  backdrop-filter: blur(24px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
   border: 1px solid var(--bcborders, rgba(0, 0, 0, 0.08)) !important;
   box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.18) !important;
   border-radius: var(--bc-card-radius, 14px) !important;
@@ -3462,8 +3273,6 @@ html.vibe-has-wallpaper #vibe-todo-widget,
 html.vibe-has-wallpaper #vibe-graded-widget,
 html.vibe-has-wallpaper #right-side .card {
   background-color: color-mix(in srgb, var(--bccards, #ffffff) 88%, transparent) !important;
-  backdrop-filter: blur(24px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
   border: 1px solid var(--bcborders, rgba(0, 0, 0, 0.08)) !important;
   box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.16) !important;
   border-radius: var(--bc-card-radius, 14px) !important;
@@ -3518,8 +3327,6 @@ html.vibe-has-wallpaper #quiz_instructions_holder,
 html.vibe-has-wallpaper .module-sequence-footer .module-sequence-footer-content {
   background-color: color-mix(in srgb, var(--bccards, var(--bcbackground-1)) 86%, transparent) !important;
   background: color-mix(in srgb, var(--bccards, var(--bcbackground-1)) 86%, transparent) !important;
-  backdrop-filter: blur(24px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
   border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.12)) !important;
   border-radius: var(--bc-card-radius, 14px) !important;
   padding: 24px 28px !important;
@@ -3585,8 +3392,6 @@ html.vibe-has-wallpaper .item-group-expandable,
 html.vibe-has-wallpaper .course-list-table {
   background-color: color-mix(in srgb, var(--bccards, var(--bcbackground-1)) 86%, transparent) !important;
   background: color-mix(in srgb, var(--bccards, var(--bcbackground-1)) 86%, transparent) !important;
-  backdrop-filter: blur(24px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
   border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.12)) !important;
   border-radius: var(--bc-card-radius, 16px) !important;
   padding: 16px 20px !important;
@@ -3617,10 +3422,7 @@ html.vibe-has-wallpaper .ig-row,
 html.vibe-has-wallpaper .module-item,
 html.vibe-has-wallpaper .ig-list .ig-row,
 html.vibe-has-wallpaper .item-group-condensed .ig-row {
-  background-color: color-mix(in srgb, var(--bcbackground-1) 84%, transparent) !important;
-  background: color-mix(in srgb, var(--bcbackground-1) 84%, transparent) !important;
-  backdrop-filter: blur(16px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
+  background: color-mix(in srgb, var(--bcbackground-1) 88%, transparent) !important;
   border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.1)) !important;
   border-radius: 8px !important;
   padding: 10px 14px !important;
@@ -3679,8 +3481,6 @@ html.vibe-has-wallpaper #no_topics_message,
 html.vibe-has-wallpaper .no_content,
 html.vibe-has-wallpaper .item-group-expandable .emptyMessage {
   background: color-mix(in srgb, var(--bccards, #ffffff) 82%, transparent) !important;
-  backdrop-filter: blur(20px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
   border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.14)) !important;
   border-radius: var(--bc-card-radius, 12px) !important;
   padding: 16px 22px !important;
@@ -4134,8 +3934,6 @@ div[data-testid="assignments-2-student-view"],
 [data-testid="assignment-details"] {
   background-color: color-mix(in srgb, var(--bccards, var(--bcbackground-1)) 86%, transparent) !important;
   background: color-mix(in srgb, var(--bccards, var(--bcbackground-1)) 86%, transparent) !important;
-  backdrop-filter: blur(24px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
   border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.12)) !important;
   border-radius: var(--bc-card-radius, 16px) !important;
   padding: 24px 28px !important;
@@ -4370,7 +4168,7 @@ button.Button.button-sidebar-wide,
   font-weight: 600 !important;
   font-size: 13px !important;
   padding: 10px 14px !important;
-  transition: all 0.15s ease !important;
+  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease !important;
 }
 
 #right-side .button-sidebar-wide:hover,
@@ -4410,8 +4208,6 @@ button.Button.button-sidebar-wide:hover,
   height: 28px !important;
   border-radius: 50% !important;
   background: rgba(0, 0, 0, 0.38) !important;
-  backdrop-filter: blur(8px) !important;
-  -webkit-backdrop-filter: blur(8px) !important;
   border: 1px solid rgba(255, 255, 255, 0.2) !important;
   color: #FFFFFF !important;
   display: inline-flex !important;
@@ -4537,7 +4333,6 @@ button.Button.button-sidebar-wide:hover,
   bottom: 10px !important;
   left: 10px !important;
   background: rgba(20, 20, 25, 0.8) !important;
-  backdrop-filter: blur(8px) !important;
   border-radius: 14px !important;
   padding: 3px 10px !important;
   font-size: 11px !important;
@@ -4626,15 +4421,6 @@ button.Button.button-sidebar-wide:hover,
 }
 
 /* ── Discussions & Announcements Redesign Theming ─────────────────── */
-div:has(button[data-testid="splitscreenButton"]),
-div[class*="-view"]:has(button[data-testid="splitscreenButton"]),
-div[class*="-view"]:has(button[data-testid="collapseAllThreadsButton"]),
-div[class*="-view"]:has(input[placeholder*="Search entries"]),
-div[class*="-view"]:has(input[placeholder*="Search"]),
-div:has(> * > * button[data-testid="splitscreenButton"]),
-div:has(> * > * button[data-testid="collapseAllThreadsButton"]),
-div[class*="css-"][dir="ltr"]:has(button[data-testid*="split"]),
-div[class*="css-"][dir="ltr"]:has(button[data-testid*="Thread"]),
 .discussions-v2__wrapper,
 .discussions-v2__container,
 .discussions-v2__toolbar,
@@ -5331,6 +5117,48 @@ table.rubric_table caption,
   border-color: var(--bcborders, rgba(255, 255, 255, 0.12)) !important;
 }
 
+/* Media Comment speaker icon: replace legacy black PNG / style icon to match theme link color */
+#add_comment_form a[class*="media"],
+#add_comment_form a[id*="media"],
+#submission_details a[class*="media"],
+#submission_details a[id*="media"] {
+  background-image: none !important;
+  padding-left: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+#add_comment_form a[class*="media"]:not(:has(img, i, svg))::before,
+#add_comment_form a[id*="media"]:not(:has(img, i, svg))::before,
+#submission_details a[class*="media"]:not(:has(img, i, svg))::before,
+#submission_details a[id*="media"]:not(:has(img, i, svg))::before {
+  content: "" !important;
+  display: inline-block !important;
+  width: 15px !important;
+  height: 15px !important;
+  flex-shrink: 0 !important;
+  background-color: currentColor !important;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolygon points='11 5 6 9 2 9 2 15 6 15 11 19 11 5'/%3E%3Cpath d='M15.54 8.46a5 5 0 0 1 0 7.07'/%3E%3Cpath d='M19.07 4.93a10 10 0 0 1 0 14.14'/%3E%3C/svg%3E") center / contain no-repeat !important;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolygon points='11 5 6 9 2 9 2 15 6 15 11 19 11 5'/%3E%3Cpath d='M15.54 8.46a5 5 0 0 1 0 7.07'/%3E%3Cpath d='M19.07 4.93a10 10 0 0 1 0 14.14'/%3E%3C/svg%3E") center / contain no-repeat !important;
+}
+
+#add_comment_form i,
+#add_comment_form i::before,
+#add_comment_form [class*="icon-"],
+#add_comment_form [class*="icon-"]::before,
+#submission_details [class*="icon-"],
+#submission_details [class*="icon-"]::before {
+  color: var(--bclinks, var(--bctext-0)) !important;
+}
+
+.vibe-theme-dark #add_comment_form img,
+.vibe-theme-dark #add_comment_form [class*="ui-icon"],
+.vibe-theme-dark #submission_details img,
+.vibe-theme-dark #submission_details [class*="ui-icon"] {
+  filter: brightness(0) invert(1) opacity(0.88) !important;
+}
+
 .rubric_container .rubric_title,
 .rubric_title,
 div[data-testid="assignments-2-student-view"] table caption,
@@ -5975,7 +5803,7 @@ span[class*="checkboxFacade__facade"] {
   padding: 7px 10px !important;
   cursor: pointer !important;
   text-align: center !important;
-  transition: all 120ms !important;
+  transition: transform 120ms, opacity 120ms, background-color 120ms, border-color 120ms !important;
 }
 .vibe-gpa-add-row-btn:hover {
   border-color: var(--bcaccent, #b85338) !important;
@@ -5999,7 +5827,7 @@ span[class*="checkboxFacade__facade"] {
   font-size: 12.5px !important;
   font-weight: 600 !important;
   cursor: pointer !important;
-  transition: all 120ms !important;
+  transition: transform 120ms, opacity 120ms, background-color 120ms, border-color 120ms !important;
 }
 .vibe-gpa-btn-secondary:hover {
   background: var(--bcbackground-2, rgba(255, 255, 255, 0.08)) !important;
@@ -6282,6 +6110,7 @@ body.grades:has(#grades_summary):not(:has(.vibe-sidebar-duo)) #content-wrapper.i
   flex: 1 1 auto !important;
   min-width: 0 !important;
   width: auto !important;
+  overflow-x: auto !important;
 }
 body.grades:has(#grades_summary):not(:has(.vibe-sidebar-duo)) #right-side-wrapper.ic-app-main-content__secondary,
 body[class*="grades"] #right-side-wrapper {
@@ -6318,6 +6147,40 @@ body.grades #student-grades-right-content .final_grade {
   font-weight: 700 !important;
   color: var(--bctext-0, #FFFFFF) !important;
   margin-bottom: 10px !important;
+}
+
+@media (max-width: 1180px) {
+  body:not(.vibe-dashboard-page) #not_right_side.ic-app-main-content,
+  body.grades:has(#grades_summary) #not_right_side.ic-app-main-content {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+  #content-wrapper.ic-Layout-contentWrapper,
+  body.grades:has(#grades_summary) #content-wrapper.ic-Layout-contentWrapper {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+  }
+  body:not(.vibe-dashboard-page):not(:has(.vibe-sidebar-duo)) #right-side-wrapper.ic-app-main-content__secondary,
+  body[class*="grades"]:has(#grades_summary) #right-side-wrapper {
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 16px 0 0 !important;
+  }
+  body:not(.vibe-dashboard-page):not(:has(.vibe-sidebar-duo)) #right-side-wrapper #right-side,
+  body[class*="grades"]:has(#grades_summary) #right-side-wrapper #right-side,
+  body.grades:has(#grades_summary) #student-grades-right-content,
+  body[class*="grades"]:has(#grades_summary) #student-grades-right-content {
+    position: static !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
 }
 
 /* -- Sidebar Duo must ALWAYS preserve full 640px on any page -- */
@@ -6427,42 +6290,42 @@ html.vibe-theme-dark [class*="textInput__facade"] {
 }
 
 /* ── Instructure UI Segmented Radio / Toggle (Show by Date / Type) ── */
-html.vibe-theme-dark [data-cid="RadioInputGroup"],
-html.vibe-theme-dark fieldset:has([class*="radioInput"]) {
+html.vibe-theme-dark:not(.vibe-lti-frame) [data-cid="RadioInputGroup"],
+html.vibe-theme-dark:not(.vibe-lti-frame) fieldset:has([class*="radioInput"]) {
   background: transparent !important;
   border: none !important;
 }
 
-html.vibe-theme-dark [class*="radioInput__control"] {
+html.vibe-theme-dark:not(.vibe-lti-frame) [class*="radioInput__control"] {
   border-radius: var(--bc-card-radius, 14px) !important;
   overflow: hidden !important;
   cursor: pointer !important;
 }
 
 /* Unchecked state */
-html.vibe-theme-dark input[type="radio"]:not(:checked) + [class*="radioInput__control"] [class*="radioInput__facade"],
-html.vibe-theme-dark input[type="radio"]:not(:checked) ~ [class*="radioInput__control"] [class*="radioInput__facade"] {
+html.vibe-theme-dark:not(.vibe-lti-frame) input[type="radio"]:not(:checked) + [class*="radioInput__control"] [class*="radioInput__facade"],
+html.vibe-theme-dark:not(.vibe-lti-frame) input[type="radio"]:not(:checked) ~ [class*="radioInput__control"] [class*="radioInput__facade"] {
   background: var(--bcbuttons, rgba(255, 255, 255, 0.08)) !important;
   border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.12)) !important;
   border-radius: var(--bc-card-radius, 14px) !important;
 }
 
-html.vibe-theme-dark input[type="radio"]:not(:checked) + [class*="radioInput__control"] [class*="radioInput__label"],
-html.vibe-theme-dark input[type="radio"]:not(:checked) ~ [class*="radioInput__control"] [class*="radioInput__label"] {
+html.vibe-theme-dark:not(.vibe-lti-frame) input[type="radio"]:not(:checked) + [class*="radioInput__control"] [class*="radioInput__label"],
+html.vibe-theme-dark:not(.vibe-lti-frame) input[type="radio"]:not(:checked) ~ [class*="radioInput__control"] [class*="radioInput__label"] {
   color: var(--bctext-1, #e0d0d8) !important;
   font-weight: 500 !important;
 }
 
 /* Checked state */
-html.vibe-theme-dark input[type="radio"]:checked + [class*="radioInput__control"] [class*="radioInput__facade"],
-html.vibe-theme-dark input[type="radio"]:checked ~ [class*="radioInput__control"] [class*="radioInput__facade"] {
+html.vibe-theme-dark:not(.vibe-lti-frame) input[type="radio"]:checked + [class*="radioInput__control"] [class*="radioInput__facade"],
+html.vibe-theme-dark:not(.vibe-lti-frame) input[type="radio"]:checked ~ [class*="radioInput__control"] [class*="radioInput__facade"] {
   background: var(--bcaccent) !important;
   border: 1px solid var(--bcaccent) !important;
   border-radius: var(--bc-card-radius, 14px) !important;
 }
 
-html.vibe-theme-dark input[type="radio"]:checked + [class*="radioInput__control"] [class*="radioInput__label"],
-html.vibe-theme-dark input[type="radio"]:checked ~ [class*="radioInput__control"] [class*="radioInput__label"] {
+html.vibe-theme-dark:not(.vibe-lti-frame) input[type="radio"]:checked + [class*="radioInput__control"] [class*="radioInput__label"],
+html.vibe-theme-dark:not(.vibe-lti-frame) input[type="radio"]:checked ~ [class*="radioInput__control"] [class*="radioInput__label"] {
   color: #ffffff !important;
   font-weight: 600 !important;
 }
@@ -6481,7 +6344,7 @@ html.vibe-theme-dark .toggle_final_grade_info {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  transition: all 0.15s ease !important;
+  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease !important;
 }
 
 html.vibe-theme-dark #grades_summary td.details a:hover,
@@ -6498,6 +6361,39 @@ html.vibe-theme-dark #grades_summary td.details a i,
 html.vibe-theme-dark #grades_summary td.details a span {
   color: inherit !important;
   fill: currentColor !important;
+}
+
+/* ── Dark mode Gradebook status pills (missing / late / excused) ── */
+html.vibe-theme-dark #grades_summary .submission-missing-pill,
+html.vibe-theme-dark #grades_summary .submission-late-pill,
+html.vibe-theme-dark #grades_summary .submission-excused-pill,
+html.vibe-theme-dark .submission-missing-pill,
+html.vibe-theme-dark .submission-late-pill,
+html.vibe-theme-dark .submission-excused-pill {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+}
+html.vibe-theme-dark #grades_summary td.status div[class*="pill"]:not([class*="pill__text"]),
+html.vibe-theme-dark #grades_summary .submission-missing-pill div[class*="pill"]:not([class*="pill__text"]) {
+  background-color: rgba(239, 68, 68, 0.16) !important;
+  border-color: rgba(248, 113, 113, 0.55) !important;
+  color: #fca5a5 !important;
+}
+html.vibe-theme-dark #grades_summary .submission-late-pill div[class*="pill"]:not([class*="pill__text"]) {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+  border-color: rgba(251, 191, 36, 0.55) !important;
+  color: #fcd34d !important;
+}
+html.vibe-theme-dark #grades_summary .submission-excused-pill div[class*="pill"]:not([class*="pill__text"]) {
+  background-color: rgba(148, 163, 184, 0.16) !important;
+  border-color: rgba(148, 163, 184, 0.45) !important;
+  color: #cbd5e1 !important;
+}
+html.vibe-theme-dark #grades_summary td.status [class*="pill__text"] {
+  color: inherit !important;
+  background: transparent !important;
 }
 
 /* ── Full width score details & comments containers ── */
@@ -6599,15 +6495,6 @@ body.vibe-has-sidebar-duo #main {
   }
 }
 
-/* Stack everything cleanly on actual mobile */
-@media (max-width: 768px) {
-  html.vibe-theme-dark .vibe-dashboard-page #right-side .button-sidebar-wide, 
-  html.vibe-theme-dark #not_right_side:has(.vibe-sidebar-duo) #right-side .button-sidebar-wide,
-  body #right-side-wrapper:has(.vibe-sidebar-duo) #right-side .button-sidebar-wide {
-    /* OVERRIDDEN AT END OF FILE */
-  }
-}
-
 /* =========================================================
    Final Button Layout Fix
    Force the buttons to always stretch correctly and look clean.
@@ -6679,8 +6566,6 @@ body.vibe-has-sidebar-duo .ic-Layout-columns {
   box-sizing: border-box !important;
   display: none;
   background: var(--bcbackground-1, rgba(255, 255, 255, 0.06)) !important;
-  backdrop-filter: blur(12px) !important;
-  -webkit-backdrop-filter: blur(12px) !important;
   border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.12)) !important;
   border-radius: 12px !important;
   padding: 4px !important;
@@ -6698,7 +6583,7 @@ body.vibe-has-sidebar-duo .ic-Layout-columns {
   border: none !important;
   border-radius: 9px !important;
   cursor: pointer !important;
-  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
   outline: none !important;
   text-align: center !important;
   user-select: none !important;
@@ -7005,13 +6890,28 @@ body.vibe-preset-blossom .vibe-tab-btn.active {
    drop the Tasks / Completed sidebar to the bottom so PDFs have full width.
    ========================================================= */
 @media (max-width: 1220px) {
+  :root {
+    --vibe-card-w: 100%;
+    --vibe-card-min-w: 0;
+    --vibe-grid-w: 100%;
+    --vibe-grid-min-w: 0;
+    --vibe-grid-cols: repeat(auto-fill, minmax(220px, 1fr));
+    --vibe-grid-gap: 18px;
+    --vibe-sidebar-w: 100%;
+    --vibe-sidebar-min-w: 0;
+    --vibe-sidebar-gap: 0px;
+  }
+
   #not_right_side:has(.vibe-sidebar-duo),
   .vibe-dashboard-page #not_right_side {
     flex-wrap: wrap !important;
   }
 
   #not_right_side:has(.vibe-sidebar-duo) #content-wrapper,
-  .vibe-dashboard-page #content-wrapper {
+  .vibe-dashboard-page #content-wrapper,
+  body.dashboard #content-wrapper,
+  #dashboard #content-wrapper,
+  body:not([class*="context-course"]):not(.context-course) #main:has(.vibe-sidebar-duo) #content-wrapper {
     flex: 1 1 100% !important;
     width: 100% !important;
     max-width: 100% !important;
@@ -7031,6 +6931,55 @@ body.vibe-preset-blossom .vibe-tab-btn.active {
   .vibe-sidebar-duo {
     width: 100% !important;
     max-width: 100% !important;
+  }
+
+  .vibe-dashboard-page .ic-DashboardCard,
+  .vibe-dashboard-page [data-testid="draggable-card"],
+  .ic-DashboardCard,
+  [data-testid="draggable-card"] {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .vibe-dashboard-page #content,
+  .vibe-dashboard-page #dashboard,
+  .vibe-dashboard-page #DashboardCard_Container,
+  .vibe-dashboard-page #DashboardCard_Container > div,
+  .vibe-dashboard-page .ic-DashboardCard__box {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    grid-template-columns: none !important;
+  }
+
+  .vibe-dashboard-page .ic-DashboardCard__box__container,
+  .vibe-dashboard-page #DashboardCard_Container > div > div,
+  .vibe-dashboard-page .ic-DashboardCard__box > div,
+  .vibe-dashboard-page div[data-testid="dashboard-cards"],
+  .ic-DashboardCard__box__container,
+  #DashboardCard_Container > div > div,
+  .ic-DashboardCard__box > div,
+  div[data-testid="dashboard-cards"] {
+    display: grid !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    padding-right: 25px !important;
+    box-sizing: border-box !important;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)) !important;
+  }
+}
+
+@media (max-width: 720px) {
+  .vibe-sidebar-duo,
+  #vibe-side-duo {
+    flex-direction: column !important;
+  }
+  .vibe-feed-card {
+    flex: 1 1 100% !important;
+    width: 100% !important;
   }
 }
 
@@ -7248,9 +7197,15 @@ html.vibe-theme-dark .comment_list,
 html.vibe-theme-dark .comments,
 html.vibe-theme-dark ul.submission_details_comments,
 html.vibe-theme-dark body:has(#submission_details) #right-side,
-html.vibe-theme-dark body:has(#add_comment_form) #right-side {
-  background-color: transparent !important;
-  background: transparent !important;
+html.vibe-theme-dark body:has(#add_comment_form) #right-side,
+html.vibe-theme-dark body:has(#submission_details) #right-side-wrapper,
+html.vibe-theme-dark body:has(#add_comment_form) #right-side-wrapper,
+html.vibe-theme-dark body:has(#add_comment_form) #main,
+html.vibe-theme-dark body:has(#add_comment_form) #wrapper,
+html.vibe-theme-dark div:has(> #add_comment_form),
+html.vibe-theme-dark aside:has(#add_comment_form) {
+  background-color: var(--bcbackground-0, #141416) !important;
+  background: var(--bcbackground-0, #141416) !important;
   color: var(--bctext-0, #ffffff) !important;
 }
 
@@ -7346,91 +7301,8 @@ html.vibe-theme-dark #add_comment_form button.btn {
 }
 
 /* ==========================================================================
-   Canvas "Welcome to Canvas" Tour & Pendo / InstUI Dialog Dark Mode Integration
+   Canvas "Welcome to Canvas" Tour & InstUI Dialog Dark Mode Integration
    ========================================================================== */
-
-/* 1. Pendo Guide Container & Tooltip Wrappers */
-#pendo-base-container,
-.pendo-guide-container,
-div[id^="pendo-guide-container"],
-div[id*="pendo-guide-container"],
-._pendo-guide-container_,
-._pendo-step-container_,
-div[class*="pendo-guide-container"],
-div[class*="pendo-step-container"],
-div[id^="pendo-base-"],
-[class*="product-tour"],
-[class*="ProductTour"],
-[class*="welcome-tour"],
-[class*="WelcomeTour"],
-.joyride-tip-guide,
-.joyride-content-wrapper,
-.shepherd-element,
-.shepherd-content {
-  background-color: var(--bccards, #1E1724) !important;
-  background: var(--bccards, #1E1724) !important;
-  color: var(--bctext-0, #ffffff) !important;
-  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.16)) !important;
-  border-radius: var(--bc-card-radius, 12px) !important;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6) !important;
-  z-index: 100000 !important;
-}
-
-/* 2. Tour Typography (Kill invisible white-on-white text) */
-#pendo-base-container *,
-.pendo-guide-container *,
-div[id^="pendo-guide-container"] *,
-._pendo-guide-container_ *,
-._pendo-step-container_ *,
-div[class*="pendo-"] p,
-div[class*="pendo-"] h1,
-div[class*="pendo-"] h2,
-div[class*="pendo-"] h3,
-div[class*="pendo-"] span,
-div[class*="pendo-"] div,
-[class*="product-tour"] *,
-.joyride-content-wrapper *,
-.shepherd-text * {
-  color: var(--bctext-0, #ffffff) !important;
-}
-
-/* 3. Tour Buttons & Dismiss Controls */
-button._pendo-close-button_,
-._pendo-close-button_,
-div[class*="pendo-"] button[class*="close"],
-div[class*="pendo-"] button[aria-label*="close" i],
-.shepherd-cancel-icon {
-  color: var(--bctext-1, rgba(255, 255, 255, 0.75)) !important;
-  background: transparent !important;
-  border: none !important;
-  cursor: pointer !important;
-}
-
-._pendo-button_,
-.pendo-guide-container button,
-div[id^="pendo-guide-container"] button,
-div[class*="pendo-"] button:not([class*="close"]):not([aria-label*="close" i]),
-.joyride-content-wrapper .joyride-next-tip,
-.shepherd-button-primary {
-  background: var(--bcaccent, #d946ef) !important;
-  background-color: var(--bcaccent, #d946ef) !important;
-  color: #ffffff !important;
-  border: none !important;
-  border-radius: 8px !important;
-  padding: 8px 18px !important;
-  font-weight: 700 !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important;
-  cursor: pointer !important;
-}
-
-/* Secondary "Not Now" / "Skip" Buttons */
-div[class*="pendo-"] button[aria-label*="skip" i],
-div[class*="pendo-"] button:contains("Not Now"),
-div[class*="pendo-"] button:contains("Skip") {
-  background: var(--bcbuttons, rgba(255, 255, 255, 0.08)) !important;
-  color: var(--bctext-1, rgba(255, 255, 255, 0.8)) !important;
-  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.12)) !important;
-}
 
 /* 4. Native Canvas & InstUI Popover / Dialog Modals for Tours */
 html.vibe-theme-dark div[role="dialog"]:has([class*="tour" i]),
@@ -7489,10 +7361,26 @@ html.vibe-theme-dark .question code,
 }
 
 html.vibe-theme-dark .question pre,
-.vibe-theme-dark .question pre {
-  background: var(--bcbuttons, rgba(255, 255, 255, 0.08)) !important;
-  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.15)) !important;
+.vibe-theme-dark .question pre,
+html.vibe-theme-dark .user_content pre,
+.vibe-theme-dark .user_content pre,
+html.vibe-theme-dark .question pre code,
+.vibe-theme-dark .question pre code,
+html.vibe-theme-dark .user_content pre code,
+.vibe-theme-dark .user_content pre code,
+html.vibe-theme-dark .hljs,
+.vibe-theme-dark .hljs {
+  background: var(--bcbackground-2, #262629) !important;
+  background-color: var(--bcbackground-2, #262629) !important;
   color: var(--bctext-0, #ffffff) !important;
+}
+
+html.vibe-theme-dark .question pre,
+.vibe-theme-dark .question pre,
+html.vibe-theme-dark .user_content pre,
+.vibe-theme-dark .user_content pre {
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.15)) !important;
+  border-radius: 8px !important;
 }
 
 html.vibe-theme-dark .question .answer,
@@ -7638,13 +7526,389 @@ span.badge {
   border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.15)) !important;
 }
 
-/* Calendar: Top toolbar breathing room */
+/* Calendar: Top toolbar breathing room, sizing, week dividers, agenda, popovers & modals */
+body.calendar #content,
+body[class*="calendar"] #content {
+  padding: 14px 20px 20px !important;
+}
 #calendar-header,
+.header-bar,
 .fc-header-toolbar,
 #calendar-drag-and-drop-container .fc-header {
-  padding-top: 20px !important;
-  padding-bottom: 14px !important;
-  margin-bottom: 8px !important;
+  padding: 10px 4px 14px !important;
+  margin-bottom: 6px !important;
+}
+.header-bar .date_field_wrapper .input-append {
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+.header-bar .date_field_wrapper .input-append input.date_field,
+.header-bar .date_field_wrapper input[type="text"] {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.header-bar .date_field_wrapper .ui-datepicker-trigger.btn {
+  width: 32px !important;
+  height: 32px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 999px !important;
+  background: var(--bccards, var(--bcbackground-1)) !important;
+  color: var(--bctext-1) !important;
+  border: 1px solid var(--bcborders) !important;
+}
+#calendar-app,
+#calendar-drag-and-drop-container {
+  max-width: 1260px !important;
+  margin: 0 auto !important;
+}
+#calendar-app .fc-view-container {
+  border-radius: var(--bc-card-radius, 14px) !important;
+  overflow: hidden !important;
+  border: 1px solid var(--bcborders, rgba(128, 128, 128, 0.18)) !important;
+  background: var(--bccards, var(--bcbackground-1)) !important;
+}
+
+/* Week & Month view: transparent skeletons/slats so vertical dividers span every row cleanly */
+#calendar-app .fc-scroller,
+#calendar-app .fc-time-grid-container,
+#calendar-app .fc-time-grid,
+#calendar-app .fc-slats,
+#calendar-app .fc-slats table,
+#calendar-app .fc-slats tr,
+#calendar-app .fc-slats td,
+#calendar-app .fc-content-skeleton,
+#calendar-app .fc-content-skeleton table,
+#calendar-app .fc-content-skeleton tbody,
+#calendar-app .fc-content-skeleton tr,
+#calendar-app .fc-content-skeleton td,
+#calendar-app .fc-content-skeleton th {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+#calendar-app .fc-time-grid .fc-bg,
+#calendar-app .fc-time-grid .fc-bg table,
+#calendar-app .fc-time-grid .fc-bg tbody,
+#calendar-app .fc-time-grid .fc-bg tr {
+  height: 100% !important;
+  background: transparent !important;
+}
+html.vibe-theme-dark #calendar-app .fc-time-grid .fc-bg td.fc-day + td.fc-day,
+html.vibe-theme-dark #calendar-app .fc-day-grid .fc-bg td.fc-day + td.fc-day,
+html.vibe-theme-dark #calendar-app .fc-basic-view .fc-body td.fc-day + td.fc-day,
+html.vibe-theme-dark #calendar-app .fc-time-grid .fc-bg td:not(.fc-axis):not(:last-child) {
+  border-right: 1px solid rgba(255, 255, 255, 0.09) !important;
+  box-sizing: border-box !important;
+}
+html.vibe-theme-light #calendar-app .fc-time-grid .fc-bg td.fc-day + td.fc-day,
+html.vibe-theme-light #calendar-app .fc-day-grid .fc-bg td.fc-day + td.fc-day,
+html.vibe-theme-light #calendar-app .fc-basic-view .fc-body td.fc-day + td.fc-day,
+html.vibe-theme-light #calendar-app .fc-time-grid .fc-bg td:not(.fc-axis):not(:last-child) {
+  border-right: 1px solid rgba(0, 0, 0, 0.09) !important;
+  box-sizing: border-box !important;
+}
+
+/* Week view event cards: crisp single-line/compact layout with zero text clipping */
+#calendar-app .fc-time-grid-event {
+  padding: 2px 5px !important;
+  overflow: hidden !important;
+}
+#calendar-app .fc-time-grid-event .fc-content {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  gap: 1px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  height: 100% !important;
+}
+#calendar-app .fc-time-grid-event .fc-time {
+  font-size: 10.5px !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+#calendar-app .fc-time-grid-event .fc-title {
+  font-size: 11px !important;
+  line-height: 1.25 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+#calendar-app .fc-time-grid-event .vibe-course-dot {
+  display: none !important;
+}
+
+/* Agenda view: consistent dark & light theme colors */
+#calendar-app .agenda-wrapper,
+.agenda-wrapper {
+  background-color: var(--bccards, var(--bcbackground-1)) !important;
+  color: var(--bctext-0) !important;
+  border: 1px solid var(--bcborders, rgba(128, 128, 128, 0.18)) !important;
+  border-radius: var(--bc-card-radius, 14px) !important;
+  overflow: hidden !important;
+}
+#calendar-app .agenda-wrapper .agenda-day,
+.agenda-wrapper .agenda-day,
+.agenda-wrapper .agenda-date-header {
+  background-color: var(--bcbackground-0) !important;
+  color: var(--bctext-1) !important;
+  border-color: var(--bcborders, rgba(128, 128, 128, 0.15)) !important;
+}
+#calendar-app .agenda-wrapper .agenda-event-item,
+.agenda-wrapper .agenda-event-item,
+.agenda-wrapper tr,
+.agenda-wrapper td,
+.agenda-wrapper li {
+  background-color: transparent !important;
+  color: var(--bctext-0) !important;
+  border-color: var(--bcborders, rgba(128, 128, 128, 0.14)) !important;
+}
+
+/* Event details popover (.qtip) */
+.qtip,
+.qtip-default,
+.qtip-content,
+.event-details,
+.event-details-header,
+.event-details-content,
+.calendar-event-popover {
+  background-color: var(--bccards, var(--bcbackground-1)) !important;
+  color: var(--bctext-0) !important;
+  border-color: var(--bcborders, rgba(128, 128, 128, 0.22)) !important;
+}
+.qtip,
+.qtip-default {
+  border-radius: var(--bc-card-radius, 14px) !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32) !important;
+  overflow: hidden !important;
+}
+.qtip .qtip-tip {
+  display: none !important;
+}
+.event-details-header h2,
+.event-details-header a {
+  color: var(--bcaccent, var(--bctext-0)) !important;
+}
+
+/* Create / Edit Event modal (.ui-dialog) */
+html.vibe-theme-dark div.ui-dialog.ui-widget-content,
+html.vibe-theme-light div.ui-dialog.ui-widget-content,
+div.ui-dialog:has(.edit_calendar_event_form),
+div.ui-dialog:has(.edit_planner_note_form),
+div.ui-dialog:has(#edit_event_tabs) {
+  max-width: min(460px, 94vw) !important;
+  background: var(--bccards, var(--bcbackground-1)) !important;
+  background-color: var(--bccards, var(--bcbackground-1)) !important;
+  color: var(--bctext-0) !important;
+  border: 1px solid var(--bcborders, rgba(128, 128, 128, 0.22)) !important;
+  border-radius: var(--bc-card-radius, 16px) !important;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.4) !important;
+  overflow: hidden !important;
+}
+div.ui-dialog.ui-widget-content .ui-dialog-titlebar,
+div.ui-dialog.ui-widget-content .ui-dialog-content,
+div.ui-dialog.ui-widget-content .ui-dialog-buttonpane,
+div.ui-dialog.ui-widget-content .ui-tabs,
+div.ui-dialog.ui-widget-content .ui-tabs-panel,
+#edit_event,
+#edit_event > div,
+#edit_event .ui-tabs-panel {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--bctext-0) !important;
+  border-color: var(--bcborders, rgba(128, 128, 128, 0.16)) !important;
+}
+div.ui-dialog.ui-widget-content .ui-dialog-title {
+  color: var(--bctext-0) !important;
+}
+div.ui-dialog.ui-widget-content .ui-tabs-nav {
+  background: var(--bcbackground-0) !important;
+  border: none !important;
+  border-bottom: 1px solid var(--bcborders, rgba(128, 128, 128, 0.16)) !important;
+  padding: 6px 10px 0 !important;
+}
+div.ui-dialog.ui-widget-content .ui-tabs-nav li {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 10px 10px 0 0 !important;
+}
+div.ui-dialog.ui-widget-content .ui-tabs-nav li a {
+  color: var(--bctext-2) !important;
+  font-weight: 600 !important;
+}
+div.ui-dialog.ui-widget-content .ui-tabs-nav li.ui-tabs-active {
+  background: var(--bccards, var(--bcbackground-1)) !important;
+}
+div.ui-dialog.ui-widget-content .ui-tabs-nav li.ui-tabs-active a {
+  color: var(--bcaccent, var(--bctext-0)) !important;
+}
+div.ui-dialog.ui-widget-content .btn-primary,
+div.ui-dialog.ui-widget-content button[type="submit"],
+#edit-calendar-event-submit-button {
+  background: var(--bcaccent) !important;
+  background-color: var(--bcaccent) !important;
+  border-color: var(--bcaccent) !important;
+  color: #ffffff !important;
+  border-radius: 10px !important;
+}
+div.ui-dialog.ui-widget-content button[type="submit"] [class*="baseButton__content"],
+#edit-calendar-event-submit-button [class*="baseButton__content"],
+#add_comment_form .btn-primary,
+#add_comment_form button[type="submit"],
+#add_comment_form button[type="submit"] [class*="baseButton__content"] {
+  background: var(--bcaccent) !important;
+  background-color: var(--bcaccent) !important;
+  border-color: var(--bcaccent) !important;
+  color: #ffffff !important;
+}
+div.ui-dialog.ui-widget-content .ui-datepicker-trigger {
+  background: var(--bcbackground-0) !important;
+  border-color: var(--bcborders) !important;
+  color: var(--bctext-1) !important;
+  border-radius: 10px !important;
+}
+
+/* Submission Details preview container in Dark mode */
+html.vibe-theme-dark .submission-details-frame,
+html.vibe-theme-dark #submission_preview,
+html.vibe-theme-dark .submission-details-container div:has(> iframe),
+html.vibe-theme-dark iframe[src*="preview"] {
+  background-color: var(--bccards, var(--bcbackground-1)) !important;
+  border-color: var(--bcborders, rgba(255, 255, 255, 0.14)) !important;
+}
+
+/* Top mini-calendar datepicker popup (#ui-datepicker-div) */
+#ui-datepicker-div {
+  width: auto !important;
+  min-width: 272px !important;
+  box-sizing: border-box !important;
+  background: var(--bccards, var(--bcbackground-1)) !important;
+  color: var(--bctext-0) !important;
+  border: 1px solid var(--bcborders, rgba(128, 128, 128, 0.22)) !important;
+  border-radius: 16px !important;
+  padding: 12px !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+#ui-datepicker-div .ui-datepicker-header {
+  background: transparent !important;
+  border: none !important;
+  color: var(--bctext-0) !important;
+  padding: 2px 4px 8px !important;
+}
+#ui-datepicker-div table.ui-datepicker-calendar {
+  width: 100% !important;
+  table-layout: fixed !important;
+  margin: 0 !important;
+  border-collapse: collapse !important;
+}
+#ui-datepicker-div th,
+#ui-datepicker-div td {
+  background: transparent !important;
+  color: var(--bctext-1) !important;
+  padding: 2px 0 !important;
+  text-align: center !important;
+}
+#ui-datepicker-div td a.ui-state-default {
+  width: 28px !important;
+  height: 28px !important;
+  line-height: 28px !important;
+  padding: 0 !important;
+  margin: 0 auto !important;
+  display: block !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  border-radius: 999px !important;
+  color: var(--bctext-0) !important;
+  text-align: center !important;
+}
+#ui-datepicker-div td a.ui-state-default:hover {
+  background: var(--bcbackground-0) !important;
+}
+#ui-datepicker-div td a.ui-state-active,
+#ui-datepicker-div td a.ui-state-highlight {
+  background: var(--bcaccent) !important;
+  color: #ffffff !important;
+  border-color: var(--bcaccent) !important;
+}
+
+/* /llm-council Apple-Style Fluid Motion (60fps+ Compositor-Only Springs) */
+.vibe-minimal-row,
+.vibe-course-nav-pill,
+.vibe-gpa-btn-primary,
+.vibe-gpa-btn-secondary,
+.vibe-tab-btn,
+#menu a.ic-app-header__menu-list-link {
+  transition: transform 150ms var(--vibe-ease-out), opacity 150ms var(--vibe-ease-out) !important;
+}
+.vibe-minimal-row:active,
+.vibe-course-nav-pill:active,
+.vibe-gpa-btn-primary:active,
+.vibe-gpa-btn-secondary:active,
+.vibe-tab-btn:active,
+#menu a.ic-app-header__menu-list-link:active {
+  transform: scale(0.975) !important;
+  transition-duration: 75ms !important;
+}
+html.vibe-theme-dark .vibe-feed-card,
+html.vibe-theme-dark .vibe-qs-box,
+html.vibe-theme-dark .event-details,
+html.vibe-theme-dark div.ui-dialog.ui-widget-content {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 28px rgba(0, 0, 0, 0.26) !important;
+}
+.vibe-qs-backdrop .vibe-qs-box {
+  transition: transform 280ms var(--vibe-ease-spring), opacity 200ms var(--vibe-ease-out) !important;
+}
+@starting-style {
+  .vibe-qs-backdrop .vibe-qs-box {
+    opacity: 0 !important;
+    transform: scale(0.95) translateY(8px) !important;
+  }
+}
+.vibe-sidebar-tabs {
+  position: relative !important;
+}
+.vibe-tab-indicator {
+  position: absolute !important;
+  top: 4px !important;
+  bottom: 4px !important;
+  left: 0 !important;
+  width: 50% !important;
+  border-radius: 10px !important;
+  background: var(--bcbackground-1, rgba(255, 255, 255, 0.1)) !important;
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.14)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+  pointer-events: none !important;
+  z-index: 0 !important;
+  transform-origin: left center !important;
+  transition: transform 300ms var(--vibe-ease-spring) !important;
+}
+.vibe-sidebar-tabs .vibe-tab-btn {
+  position: relative !important;
+  z-index: 1 !important;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vibe-minimal-row,
+  .vibe-course-nav-pill,
+  .vibe-gpa-btn-primary,
+  .vibe-gpa-btn-secondary,
+  .vibe-tab-btn,
+  .vibe-tab-indicator,
+  .vibe-qs-backdrop .vibe-qs-box {
+    transition: none !important;
+  }
 }
 
 /* Quiz submission / Results: Perfectly aligned question width with alert banner */
@@ -7939,19 +8203,61 @@ html.vibe-lti-frame main {
 html.vibe-lti-frame aside,
 html.vibe-lti-frame nav,
 html.vibe-lti-frame [class*="drawerLayout__tray"],
-html.vibe-lti-frame [class*="Tray"] {
+html.vibe-lti-frame [class*="Tray"],
+html.vibe-lti-frame [data-testid="question-nav"],
+html.vibe-lti-frame [aria-label*="Question"],
+html.vibe-lti-frame [class*="QuestionNav" i],
+html.vibe-lti-frame [class*="question-nav" i] {
   background-color: var(--bccards, var(--bcbackground-1)) !important;
   border-color: var(--bcborders) !important;
   color: var(--bctext-0) !important;
 }
 
-html.vibe-theme-dark.vibe-lti-frame [class*="radioInput__facade"],
-html.vibe-theme-dark.vibe-lti-frame [class*="checkboxFacade__facade"] {
+html.vibe-theme-dark.vibe-lti-frame [data-testid="question-nav"] *,
+html.vibe-theme-dark.vibe-lti-frame [aria-label*="Question"] *,
+html.vibe-theme-dark.vibe-lti-frame [class*="QuestionNav" i] *,
+html.vibe-theme-dark.vibe-lti-frame [class*="question-nav" i] *,
+html.vibe-theme-dark.vibe-lti-frame [class*="drawerLayout__tray"] * {
+  color: var(--bctext-0) !important;
+}
+
+html.vibe-theme-dark.vibe-lti-frame [data-testid="question-nav"] ol,
+html.vibe-theme-dark.vibe-lti-frame [data-testid="question-nav"] ul,
+html.vibe-theme-dark.vibe-lti-frame [data-testid="question-nav"] li,
+html.vibe-theme-dark.vibe-lti-frame [aria-label*="Question"] ol,
+html.vibe-theme-dark.vibe-lti-frame [aria-label*="Question"] ul,
+html.vibe-theme-dark.vibe-lti-frame [aria-label*="Question"] li,
+html.vibe-theme-dark.vibe-lti-frame [class*="QuestionNav" i] ol,
+html.vibe-theme-dark.vibe-lti-frame [class*="QuestionNav" i] ul,
+html.vibe-theme-dark.vibe-lti-frame [class*="QuestionNav" i] li {
+  background-color: transparent !important;
+}
+
+html.vibe-theme-dark.vibe-lti-frame [class*="radioInput__control"] {
+  overflow: visible !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+html.vibe-theme-dark.vibe-lti-frame [class*="radioInput__facade"] {
+  border-radius: 50% !important;
   background-color: var(--bcbackground-2, #262629) !important;
-  border-color: rgba(255, 255, 255, 0.35) !important;
+  border: 2px solid rgba(255, 255, 255, 0.4) !important;
+}
+
+html.vibe-theme-dark.vibe-lti-frame [class*="checkboxFacade__facade"] {
+  border-radius: 4px !important;
+  background-color: var(--bcbackground-2, #262629) !important;
+  border: 2px solid rgba(255, 255, 255, 0.4) !important;
 }
 
 html.vibe-theme-dark.vibe-lti-frame input:checked + [class*="radioInput__facade"],
+html.vibe-theme-dark.vibe-lti-frame input:checked ~ [class*="radioInput__control"] [class*="radioInput__facade"] {
+  background-color: var(--bcaccent, #8B5CF6) !important;
+  border-color: var(--bcaccent, #8B5CF6) !important;
+  box-shadow: inset 0 0 0 3px var(--bccards, #1C1C1E) !important;
+}
+
 html.vibe-theme-dark.vibe-lti-frame input:checked + [class*="checkboxFacade__facade"] {
   background-color: var(--bcaccent, #8B5CF6) !important;
   border-color: var(--bcaccent, #8B5CF6) !important;
@@ -8036,4 +8342,694 @@ html.vibe-theme-dark.vibe-lti-frame input:checked + [class*="checkboxFacade__fac
   .vibe-todo-dismiss:active {
     transform: none !important;
   }
+}
+
+/* ── GPA Credit Weights, Custom Tasks Form, Ctrl+K Quick Switcher ── */
+.vibe-gpa-course-check-wrap {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex: 1 !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  cursor: pointer !important;
+}
+.vibe-gpa-course-credits {
+  width: 48px !important;
+  height: 24px !important;
+  padding: 0 5px !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.14)) !important;
+  background: var(--bcbackground-0, #18181b) !important;
+  color: var(--bctext-0, #eee) !important;
+  font-size: 11.5px !important;
+  font-variant-numeric: tabular-nums !important;
+  text-align: center !important;
+  box-sizing: border-box !important;
+}
+.vibe-qs-backdrop {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 999999 !important;
+  background: rgba(0, 0, 0, 0.52) !important;
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: center !important;
+  padding-top: 12vh !important;
+  animation: vibeFadeIn 110ms ease-out both !important;
+}
+.vibe-qs-box {
+  width: min(540px, 92vw) !important;
+  background: var(--bccards, var(--bcbackground-1, #1c1c1e)) !important;
+  color: var(--bctext-0, #eee) !important;
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.14)) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2), 0 20px 50px rgba(0, 0, 0, 0.45) !important;
+  overflow: hidden !important;
+  transform-origin: top center !important;
+  animation: vibeModalPop 140ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+@keyframes vibeFadeIn {
+  from { opacity: 0; }
+}
+@keyframes vibeModalPop {
+  from { opacity: 0; transform: translateY(-6px) scale(0.985); }
+}
+.vibe-task-modal-box {
+  width: min(400px, 92vw) !important;
+}
+.vibe-task-modal-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 13px 16px !important;
+  border-bottom: 1px solid var(--bcborders, rgba(255, 255, 255, 0.1)) !important;
+}
+.vibe-task-modal-title {
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: var(--bctext-0, #eee) !important;
+}
+.vibe-task-modal-close {
+  background: none !important;
+  border: none !important;
+  color: var(--bctext-2, #888) !important;
+  font-size: 18px !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  padding: 2px 6px !important;
+}
+.vibe-task-modal-form {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  padding: 16px !important;
+}
+.vibe-task-modal-form input[type="text"],
+.vibe-task-modal-form input[type="date"],
+.vibe-task-modal-form input[type="time"] {
+  height: 36px !important;
+  padding: 0 12px !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.14)) !important;
+  background: var(--bcbackground-0, #18181b) !important;
+  color: var(--bctext-0, #eee) !important;
+  font-size: 13px !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+.vibe-cal-card {
+  background: var(--bcbackground-0, #18181b) !important;
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.12)) !important;
+  border-radius: 16px !important;
+  padding: 12px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+}
+.vibe-cal-top {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+}
+.vibe-cal-month {
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  color: var(--bctext-0, #eee) !important;
+}
+.vibe-cal-nav {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.12)) !important;
+  background: var(--bcbackground-1, #27272a) !important;
+  color: var(--bctext-0, #eee) !important;
+  font-size: 16px !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease !important;
+}
+.vibe-cal-nav:hover {
+  transform: scale(1.08) !important;
+}
+.vibe-cal-quick-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+.vibe-cal-picked {
+  margin-left: auto !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  color: var(--bcaccent-0, #e57b60) !important;
+}
+.vibe-cal-chip {
+  padding: 4px 10px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.14)) !important;
+  background: var(--bcbackground-1, #27272a) !important;
+  color: var(--bctext-1, #ccc) !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, color 140ms ease !important;
+}
+.vibe-cal-chip:hover {
+  transform: scale(1.04) !important;
+}
+.vibe-cal-chip.active {
+  background: var(--bcaccent-0, #e57b60) !important;
+  border-color: var(--bcaccent-0, #e57b60) !important;
+  color: #fff !important;
+}
+.vibe-cal-weekdays,
+.vibe-cal-grid {
+  display: grid !important;
+  grid-template-columns: repeat(7, 1fr) !important;
+  gap: 4px !important;
+  text-align: center !important;
+}
+.vibe-cal-weekdays span {
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  color: var(--bctext-2, #888) !important;
+  padding: 2px 0 !important;
+}
+.vibe-cal-day {
+  height: 32px !important;
+  border-radius: 999px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--bctext-0, #eee) !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease, color 150ms ease !important;
+}
+.vibe-cal-day:hover {
+  background: var(--bcbackground-1, #27272a) !important;
+  transform: scale(1.08) !important;
+}
+.vibe-cal-day.is-muted {
+  color: var(--bctext-2, #666) !important;
+  opacity: 0.65 !important;
+}
+.vibe-cal-day.is-today {
+  border-color: var(--bcaccent-0, #e57b60) !important;
+}
+.vibe-cal-day.is-selected {
+  background: var(--bcaccent-0, #e57b60) !important;
+  color: #fff !important;
+  transform: scale(1.06) !important;
+}
+.vibe-time-wrap {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex-wrap: wrap !important;
+  flex: 1 !important;
+  min-width: 0 !important;
+}
+.vibe-time-custom {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  flex-wrap: nowrap !important;
+}
+.vibe-task-modal-form select.vibe-time-select {
+  width: auto !important;
+  min-width: 52px !important;
+  max-width: 64px !important;
+  flex: 0 0 auto !important;
+  height: 28px !important;
+  padding: 0 6px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.16)) !important;
+  background: var(--bcbackground-1, #27272a) !important;
+  color: var(--bctext-0, #eee) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  outline: none !important;
+  margin: 0 !important;
+}
+/* Tasks tab: compositor-only hover reveal (never collapses Completed grades!) */
+#vibe-todo-widget .vibe-minimal-row {
+  position: relative !important;
+}
+#vibe-todo-widget .vibe-minimal-row .vibe-minimal-actions {
+  position: absolute !important;
+  right: 8px !important;
+  top: 50% !important;
+  transform: translateY(-50%) translateX(4px) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  padding-left: 14px !important;
+  background: linear-gradient(90deg, transparent, var(--bccards, var(--bcbackground-1, #1c1c1e)) 26%) !important;
+  border-radius: 8px !important;
+  transition: opacity 140ms var(--vibe-ease-out, ease-out), transform 180ms var(--vibe-ease-spring, ease-out) !important;
+}
+#vibe-todo-widget .vibe-minimal-row:hover .vibe-minimal-actions,
+#vibe-todo-widget .vibe-minimal-row:focus-within .vibe-minimal-actions {
+  opacity: 1 !important;
+  transform: translateY(-50%) translateX(0) !important;
+  pointer-events: auto !important;
+}
+
+/* Completed tab: grade badge ALWAYS visible; note icon fades cleanly without shifting grade */
+#vibe-graded-widget .vibe-minimal-row .vibe-minimal-actions {
+  opacity: 1 !important;
+  width: auto !important;
+  overflow: visible !important;
+  gap: 5px !important;
+  pointer-events: auto !important;
+}
+#vibe-graded-widget .vibe-minimal-row .vibe-note-btn:not(.has-note) {
+  opacity: 0 !important;
+  transform: scale(0.9) !important;
+  transition: opacity 140ms var(--vibe-ease-out, ease-out), transform 160ms var(--vibe-ease-spring, ease-out), color 140ms ease !important;
+}
+#vibe-graded-widget .vibe-minimal-row:hover .vibe-note-btn:not(.has-note),
+#vibe-graded-widget .vibe-minimal-row:focus-within .vibe-note-btn:not(.has-note) {
+  opacity: 1 !important;
+  transform: scale(1) !important;
+}
+
+/* Subtle inline note preview under sidebar rows */
+.vibe-note-preview {
+  display: flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  margin-top: 3px !important;
+  padding: 2px 7px !important;
+  border-radius: 6px !important;
+  background: color-mix(in srgb, var(--bcaccent-0, #e57b60) 12%, transparent) !important;
+  color: var(--bctext-1, #c8c8d4) !important;
+  font-size: 10.5px !important;
+  line-height: 1.35 !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  box-sizing: border-box !important;
+}
+.vibe-note-preview::before {
+  content: "" !important;
+  width: 5px !important;
+  height: 5px !important;
+  border-radius: 50% !important;
+  background: var(--bcaccent-0, #e57b60) !important;
+  flex-shrink: 0 !important;
+}
+
+/* Inline Personal Note card on Assignment / Quiz / Discussion pages */
+#vibe-page-note-card {
+  margin: 0 0 14px 0 !important;
+  padding: 12px 14px !important;
+  border-radius: var(--bc-card-radius, 14px) !important;
+  background: var(--bccards, var(--bcbackground-1, #1c1c1e)) !important;
+  border: 1px solid var(--bcborders, rgba(128, 128, 128, 0.22)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 16px rgba(0, 0, 0, 0.14) !important;
+  color: var(--bctext-0, #eee) !important;
+  transition: border-color 160ms var(--vibe-ease-out, ease-out), box-shadow 160ms var(--vibe-ease-out, ease-out) !important;
+}
+#vibe-page-note-card:focus-within {
+  border-color: var(--bcaccent-0, #e57b60) !important;
+}
+.vibe-page-note-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  margin-bottom: 6px !important;
+}
+.vibe-page-note-label {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase !important;
+  color: var(--bcaccent-0, #e57b60) !important;
+}
+.vibe-page-note-status {
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  color: var(--bctext-2, #888) !important;
+}
+.vibe-page-note-input {
+  width: 100% !important;
+  min-height: 44px !important;
+  max-height: 180px !important;
+  padding: 8px 10px !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--bcborders, rgba(128, 128, 128, 0.18)) !important;
+  background: var(--bcbackground-0, #141417) !important;
+  color: var(--bctext-0, #eee) !important;
+  font-size: 13px !important;
+  line-height: 1.45 !important;
+  resize: vertical !important;
+  box-sizing: border-box !important;
+  outline: none !important;
+  font-family: inherit !important;
+}
+.vibe-page-note-input:focus {
+  border-color: var(--bcaccent-0, #e57b60) !important;
+}
+.vibe-page-note-foot {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  margin-top: 8px !important;
+  gap: 8px !important;
+}
+.vibe-page-note-hint {
+  font-size: 11px !important;
+  color: var(--bctext-2, #888) !important;
+}
+.vibe-page-note-btns {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+.vibe-time-card {
+  background: var(--bcbackground-0, #18181b) !important;
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.12)) !important;
+  border-radius: 16px !important;
+  padding: 10px 12px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+}
+.vibe-time-card-top {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+}
+.vibe-time-card-label {
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  color: var(--bctext-1, #aaa) !important;
+  margin: 0 !important;
+}
+.vibe-time-presets {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+.vibe-time-picker-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+}
+.vibe-time-dial {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  background: var(--bccards, var(--bcbackground-1, #27272a)) !important;
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.14)) !important;
+  border-radius: 12px !important;
+  padding: 3px 6px !important;
+}
+.vibe-time-colon {
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: var(--bctext-2, #888) !important;
+  line-height: 1 !important;
+  user-select: none !important;
+}
+.vibe-time-dial .vibe-time-select {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  width: 44px !important;
+  min-width: 44px !important;
+  max-width: 48px !important;
+  height: 30px !important;
+  line-height: 30px !important;
+  padding: 0 4px !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--bctext-0, #eee) !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums !important;
+  text-align: center !important;
+  text-align-last: center !important;
+  cursor: pointer !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+.vibe-time-dial .vibe-time-select:hover,
+.vibe-time-dial .vibe-time-select:focus {
+  background: var(--bcbackground-0, rgba(255, 255, 255, 0.08)) !important;
+}
+.vibe-ampm-seg {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  padding: 3px !important;
+  border-radius: 12px !important;
+  background: var(--bccards, var(--bcbackground-1, #27272a)) !important;
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.14)) !important;
+}
+.vibe-ampm-opt {
+  height: 28px !important;
+  min-width: 42px !important;
+  padding: 0 10px !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 9px !important;
+  background: transparent !important;
+  color: var(--bctext-2, #888) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  transition: background-color 140ms var(--vibe-ease-out, ease-out), color 140ms ease !important;
+}
+.vibe-ampm-opt.active {
+  background: var(--bcaccent-0, #e57b60) !important;
+  color: #fff !important;
+}
+
+/* Tasks -> Completed GPU-composited settle & exit animations */
+#vibe-graded-widget,
+#vibe-todo-widget {
+  overflow: hidden !important;
+}
+.vibe-minimal-row.vibe-row-completing {
+  pointer-events: none !important;
+  transition: opacity 150ms ease-in, transform 170ms ease-in !important;
+}
+.vibe-minimal-row.vibe-row-completing.is-collapsing {
+  opacity: 0 !important;
+  transform: translate3d(20px, 0, 0) scale(0.97) !important;
+}
+@keyframes vibeTabReceivePulse {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.07); }
+  100% { transform: scale(1); }
+}
+.vibe-tab-btn.vibe-tab-receive-pulse {
+  animation: vibeTabReceivePulse 320ms var(--vibe-ease-spring, ease-out) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vibe-minimal-row.vibe-row-completing,
+  .vibe-tab-btn.vibe-tab-receive-pulse {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+.vibe-task-form-error {
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  color: #f87171 !important;
+  margin-top: -6px !important;
+  display: none !important;
+}
+.vibe-task-form-error.visible {
+  display: block !important;
+}
+.vibe-task-input-invalid {
+  border-color: #f87171 !important;
+}
+.vibe-minimal-edit,
+.vibe-note-btn {
+  background: transparent !important;
+  border: none !important;
+  color: var(--bctext-2, #888) !important;
+  padding: 4px !important;
+  border-radius: 8px !important;
+  cursor: pointer !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  position: relative !important;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease, background-color 140ms ease !important;
+}
+.vibe-minimal-edit:hover,
+.vibe-note-btn:hover {
+  color: var(--bcaccent-0, #e57b60) !important;
+  background: var(--bcbackground-1, rgba(255, 255, 255, 0.08)) !important;
+  transform: scale(1.1) !important;
+}
+.vibe-note-btn.has-note {
+  color: var(--bcaccent-0, #e57b60) !important;
+}
+.vibe-note-textarea {
+  width: 100% !important;
+  min-height: 78px !important;
+  padding: 10px 12px !important;
+  border-radius: 14px !important;
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.14)) !important;
+  background: var(--bcbackground-0, #18181b) !important;
+  color: var(--bctext-0, #eee) !important;
+  font-size: 13px !important;
+  line-height: 1.45 !important;
+  resize: vertical !important;
+  box-sizing: border-box !important;
+  outline: none !important;
+}
+.vibe-note-textarea:focus {
+  border-color: var(--bcaccent-0, #e57b60) !important;
+}
+.vibe-task-modal-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+}
+.vibe-task-modal-row label {
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  color: var(--bctext-1, #ccc) !important;
+  margin: 0 !important;
+}
+.vibe-task-modal-row input[type="date"] {
+  flex: 1 !important;
+}
+.vibe-task-modal-actions {
+  display: flex !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  margin-top: 4px !important;
+}
+.vibe-qs-search-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 12px 14px !important;
+  border-bottom: 1px solid var(--bcborders, rgba(255, 255, 255, 0.1)) !important;
+}
+.vibe-qs-search-row input {
+  flex: 1 !important;
+  border: none !important;
+  background: transparent !important;
+  color: var(--bctext-0, #eee) !important;
+  font-size: 14px !important;
+  outline: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.vibe-qs-esc {
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  color: var(--bctext-2, #888) !important;
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.14)) !important;
+  padding: 2px 6px !important;
+  border-radius: 5px !important;
+}
+.vibe-qs-results {
+  max-height: 340px !important;
+  overflow-y: auto !important;
+  padding: 6px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+}
+.vibe-qs-item {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  padding: 7px 10px !important;
+  border-radius: 8px !important;
+}
+.vibe-qs-item.active,
+.vibe-qs-item:hover {
+  background: var(--bcbackground-2, rgba(255, 255, 255, 0.07)) !important;
+}
+.vibe-qs-item-main {
+  flex: 1 !important;
+  min-width: 0 !important;
+  display: flex !important;
+  align-items: baseline !important;
+  gap: 8px !important;
+  background: none !important;
+  border: none !important;
+  color: inherit !important;
+  text-align: left !important;
+  cursor: pointer !important;
+  padding: 0 !important;
+}
+.vibe-qs-item-title {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: var(--bctext-0, #eee) !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+.vibe-qs-item-sub {
+  font-size: 11px !important;
+  color: var(--bctext-2, #888) !important;
+}
+.vibe-qs-sublinks {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+.vibe-qs-pill {
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  padding: 2px 7px !important;
+  border-radius: 5px !important;
+  text-decoration: none !important;
+  color: var(--bctext-1, #ccc) !important;
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.12)) !important;
+}
+.vibe-qs-pill:hover {
+  border-color: var(--bcaccent, #b85338) !important;
+  color: var(--bctext-0, #fff) !important;
+}
+.vibe-qs-empty {
+  padding: 18px !important;
+  text-align: center !important;
+  font-size: 12.5px !important;
+  color: var(--bctext-2, #888) !important;
+}
+
+/* ==========================================================================
+   Scroll & Layout Containment (Below-the-Fold Modules & Cards)
+   ========================================================================== */
+#context_modules .context_module:nth-of-type(n+4),
+#context_modules .item-group-condensed:nth-of-type(n+4) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 320px;
+}
+
+@supports not (content-visibility: auto) {
+  #context_modules .context_module:nth-of-type(n+4),
+  #context_modules .item-group-condensed:nth-of-type(n+4) {
+    contain: layout style;
+  }
+}
+
+.ic-DashboardCard {
+  contain: layout style;
 }

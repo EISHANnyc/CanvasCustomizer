@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CanvasCustomizer Studio &amp; Settings</title>
+  <link rel="stylesheet" href="../popup/popup.css">
+</head>
+<body class="options-page">
+  <div class="popup-container options-container">
+    <header class="app-header">
+      <div class="header-main">
+        <div class="brand-wrap">
+          <span class="brand-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+          </span>
+          <span class="brand-title">CanvasCustomizer Studio</span>
+        </div>
+        <button type="button" class="mode-toggle-btn" id="quick-mode-toggle-btn" title="Switch Dark/Light mode (Alt+Shift+D)" aria-pressed="false">
+          <svg class="mode-toggle-icon" id="quick-mode-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <span id="quick-mode-label">Dark</span>
+        </button>
+      </div>
+
+      <nav class="popup-nav-segmented" role="tablist">
+        <button type="button" class="popup-nav-tab active" data-tab="palettes" role="tab" aria-selected="true">
+          Styles &amp; Colors
+        </button>
+        <button type="button" class="popup-nav-tab" data-tab="backdrops" role="tab" aria-selected="false">
+          Backdrops
+        </button>
+        <button type="button" class="popup-nav-tab" data-tab="dashboard" role="tab" aria-selected="false">
+          Behavior, Sync &amp; Data
+        </button>
+      </nav>
+    </header>
+
+    <main class="popup-content-body">
+      <!-- TAB 1: STYLES & COLORS -->
+      <section class="popup-tab-pane active" data-pane="palettes" role="tabpanel">
+        <div class="pane-inner">
+          <div class="feature-card">
+            <div class="feature-card-header" style="margin-bottom:0;">
+              <div class="feature-title-wrap">
+                <span class="feature-title">Brand Accent Color</span>
+                <span class="feature-desc">Override accent highlights for any theme</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <input type="color" class="role-color-input" id="quick-accent-picker" value="#8EB894" title="Pick Accent Color">
+                <span class="role-hex-label" id="quick-accent-hex">#8EB894</span>
+                <button type="button" class="mini-text-btn" id="quick-accent-reset-btn" title="Reset to preset default">Reset</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-card-header">
+              <div class="feature-title-wrap">
+                <span class="feature-title">Themes &amp; Custom Swatches</span>
+                <span class="feature-desc">Pick Day or Night per theme, or customize the 4-dot Custom slots</span>
+              </div>
+            </div>
+            <div class="theme-group-list" id="theme-group-list"></div>
+          </div>
+
+          <div class="feature-card palette-studio-card">
+            <div class="feature-card-header">
+              <div class="feature-title-wrap">
+                <span class="feature-title">Custom Style Studio</span>
+                <span class="feature-desc">Build &amp; save reusable 5-color palettes</span>
+              </div>
+              <span class="value-pill" id="palette-mode-pill">Live Mode</span>
+            </div>
+
+            <div class="palette-live-preview" id="palette-live-preview">
+              <div class="mock-sidebar" id="mock-sidebar" title="Sidebar rail preview">
+                <div class="mock-logo"></div>
+                <div class="mock-nav-item active" id="mock-nav-active"></div>
+                <div class="mock-nav-item"></div>
+              </div>
+              <div class="mock-main" id="mock-main">
+                <div class="mock-header-row">
+                  <div class="mock-title-text" id="mock-title-text">Dashboard</div>
+                  <div class="mock-accent-badge" id="mock-badge">Active Accent</div>
+                </div>
+                <div class="mock-cards-row">
+                  <div class="mock-card" id="mock-card-1">
+                    <div class="mock-card-banner" id="mock-banner-1"></div>
+                    <div class="mock-card-body">
+                      <div class="mock-line-title" id="mock-line-title-1">MATH 251</div>
+                      <div class="mock-line-sub" id="mock-accent-text">Assignment · 11:59 PM</div>
+                    </div>
+                  </div>
+                  <div class="mock-card" id="mock-card-2">
+                    <div class="mock-card-banner" id="mock-banner-2"></div>
+                    <div class="mock-card-body">
+                      <div class="mock-line-title" id="mock-line-title-2">DATA 260</div>
+                      <div class="mock-line-sub" id="mock-line-sub-2">Due Tomorrow</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="palette-color-rows-list">
+              <div class="palette-role-row">
+                <div class="role-info-wrap">
+                  <span class="role-title">Page Canvas</span>
+                  <span class="role-desc">Canvas page background &amp; outer margins</span>
+                </div>
+                <div class="role-input-wrap">
+                  <input type="color" class="role-color-input" id="color-bg-0" value="#181512" title="Pick Page Canvas Color">
+                  <span class="role-hex-label" id="hex-bg-0">#181512</span>
+                </div>
+              </div>
+              <div class="palette-role-row">
+                <div class="role-info-wrap">
+                  <span class="role-title">Cards &amp; Boxes</span>
+                  <span class="role-desc">Course tiles, task cards &amp; grade tables</span>
+                </div>
+                <div class="role-input-wrap">
+                  <input type="color" class="role-color-input" id="color-cards" value="#26201B" title="Pick Cards &amp; Boxes Color">
+                  <span class="role-hex-label" id="hex-cards">#26201B</span>
+                </div>
+              </div>
+              <div class="palette-role-row">
+                <div class="role-info-wrap">
+                  <span class="role-title">Sidebar Rail</span>
+                  <span class="role-desc">Left Canvas navigation menu rail</span>
+                </div>
+                <div class="role-input-wrap">
+                  <input type="color" class="role-color-input" id="color-sidebar" value="#1C1713" title="Pick Sidebar Rail Color">
+                  <span class="role-hex-label" id="hex-sidebar">#1C1713</span>
+                </div>
+              </div>
+              <div class="palette-role-row">
+                <div class="role-info-wrap">
+                  <span class="role-title">Brand Accent</span>
+                  <span class="role-desc">Buttons, links, tabs &amp; active highlights</span>
+                </div>
+                <div class="role-input-wrap">
+                  <input type="color" class="role-color-input" id="color-accent" value="#E57B60" title="Pick Brand Accent Color">
+                  <span class="role-hex-label" id="hex-accent">#E57B60</span>
+                </div>
+              </div>
+              <div class="palette-role-row">
+                <div class="role-info-wrap">
+                  <span class="role-title">Primary Text</span>
+                  <span class="role-desc">Headings, titles &amp; text readability</span>
+                </div>
+                <div class="role-input-wrap">
+                  <input type="color" class="role-color-input" id="color-text" value="#F7F2EA" title="Pick Primary Text Color">
+                  <span class="role-hex-label" id="hex-text">#F7F2EA</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="palette-save-action-wrap">
+              <div class="palette-name-input-row">
+                <input type="text" id="custom-palette-name-input" placeholder="Palette name (e.g. Matcha, Cyber)..." maxlength="24">
+                <button type="button" class="tactile-btn primary mini" id="save-custom-palette-btn">Save Palette</button>
+              </div>
+              <span class="palette-limit-caption" id="palette-limit-caption">Saved Palettes (0/10)</span>
+            </div>
+          </div>
+
+          <div class="feature-card">
+            <div class="card-headline-row">
+              <div class="feature-title-wrap">
+                <span class="feature-title">Saved Styles</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <input type="file" id="import-palettes-input" accept=".json,application/json" style="display:none;">
+                <button type="button" class="mini-text-btn" id="restore-premades-btn" title="Add Popular Premade Styles">+ Presets</button>
+                <button type="button" class="mini-text-btn" id="import-palettes-btn" title="Import Styles from JSON file">Import</button>
+                <button type="button" class="mini-text-btn" id="export-palettes-btn" title="Backup Styles JSON">Backup</button>
+              </div>
+            </div>
+            <div class="saved-palettes-shelf" id="saved-palettes-shelf">
+              <div class="saved-palettes-empty" id="saved-palettes-empty">
+                No custom styles saved yet. Pick colors above and click Save Palette!
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: UNIFIED BACKDROPS -->
+      <section class="popup-tab-pane" data-pane="backdrops" role="tabpanel">
+        <div class="pane-inner">
+          <div class="backdrop-switcher" role="tablist" aria-label="Backdrop Target">
+            <button type="button" class="backdrop-switch-btn active" id="backdrop-switch-page" data-target="page">Page Wallpaper</button>
+            <button type="button" class="backdrop-switch-btn" id="backdrop-switch-sidebar" data-target="sidebar">Sidebar Backdrop</button>
+          </div>
+
+          <div class="feature-card" id="backdrop-panel-page">
+            <div class="card-headline-row">
+              <div class="feature-title-wrap">
+                <span class="feature-title">Dashboard Wallpaper</span>
+                <span class="feature-desc">Canvas page background photo</span>
+              </div>
+              <button type="button" class="mini-text-btn danger" id="clear-wallpaper-btn" title="Remove wallpaper" style="display:none;">Reset</button>
+            </div>
+
+            <div class="action-btn-grid">
+              <input type="file" id="wallpaper-file-input" accept="image/*" style="display:none;">
+              <button type="button" class="tactile-btn" id="upload-wallpaper-btn">Upload Photo</button>
+              <button type="button" class="tactile-btn secondary" id="url-wallpaper-btn" title="Paste image URL">URL</button>
+            </div>
+
+            <div id="wallpaper-url-box" class="url-input-wrap" style="display: none;">
+              <input type="text" id="wallpaper-url-input" placeholder="Paste image URL...">
+              <button type="button" class="tactile-btn primary mini" id="wallpaper-url-apply-btn">Apply</button>
+            </div>
+
+            <div id="wallpaper-controls" class="backdrop-sliders-wrap" style="display: none;">
+              <div class="backdrop-slider-row">
+                <span class="slider-prop-label">Opacity</span>
+                <div class="slider-track-wrap">
+                  <input type="range" id="wallpaper-opacity-slider" min="5" max="100" value="25">
+                </div>
+                <span class="value-pill" id="wallpaper-opacity-val">25%</span>
+              </div>
+              <div class="backdrop-slider-row">
+                <span class="slider-prop-label">Blur</span>
+                <div class="slider-track-wrap">
+                  <input type="range" id="wallpaper-blur-slider" min="0" max="20" value="0">
+                </div>
+                <span class="value-pill" id="wallpaper-blur-val">0px</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="feature-card" id="backdrop-panel-sidebar" style="display:none;">
+            <div class="card-headline-row">
+              <div class="feature-title-wrap">
+                <span class="feature-title">Sidebar Backdrop</span>
+                <span class="feature-desc">Global navigation rail photo</span>
+              </div>
+              <button type="button" class="mini-text-btn danger" id="clear-sidebar-bg-btn" title="Reset sidebar background" style="display:none;">Reset</button>
+            </div>
+
+            <div class="action-btn-grid">
+              <input type="file" id="sidebar-bg-file-input" accept="image/*" style="display:none;">
+              <button type="button" class="tactile-btn" id="upload-sidebar-bg-btn">Custom Photo</button>
+              <button type="button" class="tactile-btn secondary" id="url-sidebar-bg-btn" title="Paste image URL">URL</button>
+            </div>
+
+            <div id="sidebar-bg-url-box" class="url-input-wrap" style="display: none;">
+              <input type="text" id="sidebar-bg-url-input" placeholder="Paste image URL...">
+              <button type="button" class="tactile-btn primary mini" id="sidebar-bg-url-apply-btn">Apply</button>
+            </div>
+
+            <div id="sidebar-bg-controls" class="backdrop-sliders-wrap">
+              <div class="backdrop-slider-row">
+                <span class="slider-prop-label">Opacity</span>
+                <div class="slider-track-wrap">
+                  <input type="range" id="sidebar-bg-opacity-slider" min="0" max="100" value="15">
+                </div>
+                <span class="value-pill" id="sidebar-bg-opacity-val">15%</span>
+              </div>
+              <div class="backdrop-slider-row">
+                <span class="slider-prop-label">Blur</span>
+                <div class="slider-track-wrap">
+                  <input type="range" id="sidebar-bg-blur-slider" min="0" max="40" value="16">
+                </div>
+                <span class="value-pill" id="sidebar-bg-blur-val">16px</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: BEHAVIOR, SYNC & DATA -->
+      <section class="popup-tab-pane" data-pane="dashboard" role="tabpanel">
+        <div class="pane-inner">
+          <div class="feature-card">
+            <div class="feature-card-header">
+              <div class="feature-title-wrap">
+                <span class="feature-title">GPA Calculator Card</span>
+                <span class="feature-desc">Live GPA badge &amp; grade breakdown</span>
+              </div>
+              <label class="apple-switch" title="Toggle GPA Calculator Card on Dashboard">
+                <input type="checkbox" id="gpa-toggle" checked>
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div id="gpa-color-row" class="feature-sub-row">
+              <div class="sub-label-wrap">
+                <span class="sub-label">GPA Header Accent</span>
+                <span class="sub-caption">Banner tint on the GPA card</span>
+              </div>
+              <div class="sub-color-action">
+                <input type="color" id="gpa-color-input" value="#457354" title="Choose GPA Header Background Color">
+                <button type="button" class="mini-text-btn" id="gpa-color-reset-btn" title="Reset to preset accent">Reset</button>
+              </div>
+            </div>
+
+            <div class="feature-card-divider"></div>
+
+            <div class="feature-card-header">
+              <div class="feature-title-wrap">
+                <span class="feature-title">Soft Eye Comfort</span>
+                <span class="feature-desc">Warm, glare-free night filter</span>
+              </div>
+              <label class="apple-switch" title="Toggle Soft Eye Comfort Filter">
+                <input type="checkbox" id="soft-night-toggle">
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="feature-card-divider"></div>
+
+            <div class="feature-card-header">
+              <div class="feature-title-wrap">
+                <span class="feature-title">Open in New Tab</span>
+                <span class="feature-desc">Tasks &amp; cards open in a new tab</span>
+              </div>
+              <label class="apple-switch" title="Always open tasks and cards in a new tab">
+                <input type="checkbox" id="open-new-tab-toggle">
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="feature-card-divider"></div>
+
+            <div class="feature-slider-block">
+              <div class="slider-title-row">
+                <div class="feature-title-wrap">
+                  <span class="feature-title">Corner Radius</span>
+                  <span class="feature-desc">Dashboard &amp; card curvature</span>
+                </div>
+                <span class="value-pill" id="radius-val">14px</span>
+              </div>
+              <div class="slider-track-wrap">
+                <input type="range" id="radius-slider" min="0" max="24" value="14">
+              </div>
+            </div>
+
+            <div class="feature-card-divider"></div>
+
+            <div class="feature-sub-row">
+              <div class="sub-label-wrap">
+                <span class="sub-label">Dark/Light Shortcut</span>
+                <span class="sub-caption">Toggle active theme mode on Canvas</span>
+              </div>
+              <div class="sub-color-action">
+                <button type="button" class="shortcut-btn" id="shortcut-record-btn" title="Click to record a new shortcut (Alt/Ctrl + key)">Alt+Shift+D</button>
+                <button type="button" class="mini-text-btn" id="shortcut-reset-btn" title="Reset to Alt+Shift+D">Reset</button>
+              </div>
+            </div>
+
+            <div class="feature-card-divider"></div>
+
+            <div class="feature-sub-row">
+              <div class="sub-label-wrap">
+                <span class="sub-label">Display Timezone</span>
+                <span class="sub-caption">Override OS clock for due times</span>
+              </div>
+              <div class="sub-action-wrap">
+                <select id="timezone-select" class="vibe-select-tactile">
+                  <option value="auto">Auto (Windows / System)</option>
+                  <option value="Etc/GMT+7">BC Fixed (-07:00)</option>
+                  <option value="America/Vancouver">Pacific — ICU (PT)</option>
+                  <option value="America/Edmonton">Mountain (MT)</option>
+                  <option value="America/Winnipeg">Central (CT)</option>
+                  <option value="America/Toronto">Eastern (ET)</option>
+                  <option value="America/Halifax">Atlantic (AT)</option>
+                  <option value="UTC">UTC</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-card-header">
+              <div class="feature-title-wrap">
+                <span class="feature-title">Course Landing Page</span>
+                <span class="feature-desc">Default tab when opening a course</span>
+              </div>
+            </div>
+            <div class="feature-sub-row" style="margin-top:6px;">
+              <div class="sub-label-wrap">
+                <span class="sub-label">Default Landing</span>
+              </div>
+              <div class="sub-action-wrap">
+                <select id="default-landing-select" class="vibe-select-tactile">
+                  <option value="home">Home (Default)</option>
+                  <option value="files">Files</option>
+                  <option value="modules">Modules</option>
+                  <option value="assignments">Assignments</option>
+                  <option value="grades">Grades</option>
+                  <option value="announcements">Announcements</option>
+                </select>
+              </div>
+            </div>
+            <div id="course-landing-overrides-wrap" style="display:none;margin-top:8px;">
+              <div class="feature-card-divider"></div>
+              <span class="sub-caption" style="display:block;margin-bottom:6px;font-weight:600;">Per-Class Overrides</span>
+              <div id="course-landing-list" class="course-landing-list"></div>
+            </div>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-card-header">
+              <div class="feature-title-wrap">
+                <span class="feature-title">Sync to Phone</span>
+                <span class="feature-desc" id="phone-sync-status">Two-way task &amp; done sync via Cloudflare</span>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <button type="button" class="mini-text-btn" id="phone-new-code-btn" title="Generate short 6-character pairing code">New Code</button>
+                <button type="button" class="mini-text-btn" id="phone-copy-token-btn" title="Copy pairing code">Copy Code</button>
+              </div>
+            </div>
+            <div class="url-input-wrap" style="margin-top:8px;">
+              <input type="text" id="phone-sync-ip" placeholder="Phone IP (optional)">
+              <input type="text" id="phone-sync-token" placeholder="6-char pairing code">
+            </div>
+            <div class="feature-sub-row" style="margin-top:8px;">
+              <div class="sub-label-wrap">
+                <span class="sub-label">Auto-sync daily</span>
+                <span class="sub-caption">Syncs once per day when Canvas opens</span>
+              </div>
+              <label class="apple-switch" title="Auto-sync to phone on Canvas open">
+                <input type="checkbox" id="phone-autosync-toggle">
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="action-btn-grid" style="margin-top:8px;">
+              <button type="button" class="tactile-btn" id="phone-sync-btn">Sync Now</button>
+              <button type="button" class="tactile-btn secondary" id="phone-export-btn">Export JSON</button>
+            </div>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-card-header">
+              <div class="feature-title-wrap">
+                <span class="feature-title">Backup &amp; Reset</span>
+                <span class="feature-desc" id="backup-status-msg">Export, restore hidden tasks, or reset settings</span>
+              </div>
+            </div>
+            <div class="action-btn-grid" style="margin-top:8px;">
+              <button type="button" class="tactile-btn" id="export-all-btn">Export All</button>
+              <button type="button" class="tactile-btn secondary" id="import-all-btn">Import All</button>
+              <input type="file" id="import-all-input" accept=".json,application/json" style="display:none;">
+            </div>
+            <div class="action-btn-grid" style="margin-top:8px;">
+              <button type="button" class="tactile-btn secondary" id="restore-tasks-btn">Restore Hidden Tasks</button>
+              <button id="reset-btn" class="tactile-btn reset-hold-btn" type="button" title="Hold 2.5s to wipe all settings">
+                <span class="reset-progress-fill"></span>
+                <span class="reset-btn-text">Hold: Full Reset</span>
+              </button>
+            </div>
+          </div>
+
+          <div style="text-align:center;padding:4px 0 8px;">
+            <span class="version-badge" id="version-badge">v1.2.6</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../shared/presets.js"></script>
+  <script src="../popup/popup.js"></script>
+</body>
+</html>

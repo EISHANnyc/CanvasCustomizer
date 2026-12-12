@@ -417,32 +417,32 @@ var PRESETS = {
   },
   'pal-nordic-slate': {
     id: 'pal-nordic-slate',
-    name: 'Sunlit Cream',
+    name: 'Nordic Slate',
     isPremade: true,
     mode: 'light',
-    vibe: 'Bright honey cream, warm ivory cards, sunny amber accents, and warm espresso typography',
+    vibe: 'Crisp fjord ice, cool slate cards, glacier blue accents, and deep charcoal ink',
     colors: {
-      'background-0': '#FAF6F0',
-      'background-1': '#F3ECE0',
-      'background-2': '#E8DEC8',
+      'background-0': '#F4F7FA',
+      'background-1': '#E9EFF5',
+      'background-2': '#DCE4EE',
       'cards': '#FFFFFF',
-      'sidebar': '#F5EFE6',
-      'sidebar-text': '#2B231C',
-      'borders': '#E0D4C3',
-      'buttons': '#EADECF',
-      'accent': '#D97706',
-      'links': '#B45309',
-      'text-0': '#241E19',
-      'text-1': '#574A3E',
-      'text-2': '#8C7B6D'
+      'sidebar': '#EDF2F7',
+      'sidebar-text': '#1E293B',
+      'borders': '#CBD5E1',
+      'buttons': '#E2E8F0',
+      'accent': '#2563EB',
+      'links': '#1D4ED8',
+      'text-0': '#0F172A',
+      'text-1': '#334155',
+      'text-2': '#64748B'
     },
     courseColors: {
-      math: '#D97706',
-      stat: '#059669',
-      data: '#2563EB',
-      music: '#DB2777',
+      math: '#2563EB',
+      stat: '#0D9488',
+      data: '#4F46E5',
+      music: '#0284C7',
       history: '#7C3AED',
-      fallback: ['#D97706', '#059669', '#2563EB', '#DB2777', '#7C3AED', '#EA580C']
+      fallback: ['#2563EB', '#0D9488', '#4F46E5', '#0284C7', '#7C3AED', '#475569']
     }
   },
   'pal-matcha-latte': {
@@ -539,151 +539,11 @@ var DEFAULT_SAVED_PALETTES = [
       fallback: ['#457351', '#B8533C', '#CFA33C', '#486A89', '#9E77B0']
     }
   },
-  {
-    id: 'pal-coastline',
-    name: 'Coastline',
-    isPremade: true,
-    mode: 'dark',
-    colors: {
-      'background-0': '#1F3843',
-      'background-1': '#192E37',
-      'background-2': '#264653',
-      'cards': '#223D49',
-      'sidebar': '#14252D',
-      'sidebar-text': '#F8F9FA',
-      'borders': '#325868',
-      'buttons': '#264653',
-      'accent': '#F4A261',
-      'links': '#E76F51',
-      'text-0': '#F8F9FA',
-      'text-1': '#D6DFE2',
-      'text-2': '#A1B5BC'
-    },
-    courseColors: {
-      math: '#2A9D8F',
-      stat: '#E76F51',
-      data: '#F4A261',
-      music: '#E9C46A',
-      history: '#2A9D8F',
-      fallback: ['#2A9D8F', '#E9C46A', '#F4A261', '#E76F51', '#3D7486', '#457B9D']
-    }
-  },
-  {
-    id: 'pal-terracotta',
-    name: 'Terracotta Sun',
-    isPremade: true,
-    mode: 'dark',
-    colors: {
-      'background-0': '#211714',
-      'background-1': '#1A1210',
-      'background-2': '#2D1F1B',
-      'cards': '#281C18',
-      'sidebar': '#160E0D',
-      'sidebar-text': '#FAF0E6',
-      'borders': '#443029',
-      'buttons': '#382520',
-      'accent': '#E27D60',
-      'links': '#E8A87C',
-      'text-0': '#FAF0E6',
-      'text-1': '#E0D2C7',
-      'text-2': '#A8998E'
-    },
-    courseColors: {
-      math: '#E27D60',
-      stat: '#E8A87C',
-      data: '#C38D9E',
-      music: '#41B3A3',
-      history: '#85DCB0',
-      fallback: ['#E27D60', '#E8A87C', '#C38D9E', '#41B3A3', '#85DCB0', '#DDA15E']
-    }
-  },
-  {
-    id: 'pal-rose-milk',
-    name: 'Rose Milk',
-    isPremade: true,
-    mode: 'light',
-    colors: {
-      'background-0': '#FAF2F5',
-      'background-1': '#F4E6EB',
-      'background-2': '#EBD6DF',
-      'cards': '#FFFFFF',
-      'sidebar': '#F6E8EE',
-      'sidebar-text': '#2E1825',
-      'borders': '#E3CDD7',
-      'buttons': '#EDDAE3',
-      'accent': '#E11D48',
-      'links': '#BE185D',
-      'text-0': '#281421',
-      'text-1': '#59364C',
-      'text-2': '#8A6178'
-    },
-    courseColors: {
-      math: '#E11D48',
-      stat: '#10B981',
-      data: '#6366F1',
-      music: '#F59E0B',
-      history: '#8B5CF6',
-      fallback: ['#E11D48', '#10B981', '#6366F1', '#F59E0B', '#8B5CF6', '#EC4899']
-    }
-  },
-  {
-    id: 'pal-sunlit-cream',
-    name: 'Sunlit Cream',
-    isPremade: true,
-    mode: 'light',
-    colors: {
-      'background-0': '#FAF6F0',
-      'background-1': '#F3ECE0',
-      'background-2': '#E8DEC8',
-      'cards': '#FFFFFF',
-      'sidebar': '#F5EFE6',
-      'sidebar-text': '#2B231C',
-      'borders': '#E0D4C3',
-      'buttons': '#EADECF',
-      'accent': '#D97706',
-      'links': '#B45309',
-      'text-0': '#241E19',
-      'text-1': '#574A3E',
-      'text-2': '#8C7B6D'
-    },
-    courseColors: {
-      math: '#D97706',
-      stat: '#059669',
-      data: '#2563EB',
-      music: '#DB2777',
-      history: '#7C3AED',
-      fallback: ['#D97706', '#059669', '#2563EB', '#DB2777', '#7C3AED', '#EA580C']
-    }
-  },
-  {
-    id: 'pal-matcha-latte',
-    name: 'Matcha Latte',
-    isPremade: true,
-    mode: 'dark',
-    colors: {
-      'background-0': '#19221B',
-      'background-1': '#131A15',
-      'background-2': '#233026',
-      'cards': '#1E2920',
-      'sidebar': '#0E140F',
-      'sidebar-text': '#F4F7F4',
-      'borders': '#334437',
-      'buttons': '#28362B',
-      'accent': '#A3C9A8',
-      'links': '#84B59F',
-      'text-0': '#F4F7F4',
-      'text-1': '#D5E0D6',
-      'text-2': '#96A898'
-    },
-    courseColors: {
-      math: '#A3C9A8',
-      stat: '#84B59F',
-      data: '#69B578',
-      music: '#DDB771',
-      history: '#C27BA0',
-      fallback: ['#A3C9A8', '#84B59F', '#69B578', '#DDB771', '#C27BA0', '#5B8E7D']
-    }
-  }
+  PRESETS['pal-coastline'],
+  PRESETS['pal-terracotta'],
+  PRESETS['pal-rose-milk'],
+  PRESETS['pal-sunlit-cream'],
+  PRESETS['pal-matcha-latte']
 ];
 
 function getPairedPresetId(currentId, extraPalettes) {

@@ -71,8 +71,9 @@ body {
   max-width: 396px;
   background: var(--p-bg);
   color: var(--p-text);
-  padding: 12px 13px;
-  overflow: hidden;
+  padding: 12px 13px 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
   transition: background 0.18s ease, color 0.18s ease;
   display: flex;
   flex-direction: column;
@@ -1426,7 +1427,6 @@ input[type="range"]::-webkit-slider-thumb:hover {
   transform: scale(0.96);
 }
 
-.popup-content-body,
 .saved-palettes-shelf {
   mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
@@ -1447,6 +1447,173 @@ input[type="range"]::-webkit-slider-thumb:hover {
   .popup-nav-tab:active {
     transform: none;
   }
+}
+
+/* ── Slim Popup Remote Control & Full Options Studio ─────────── */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icon-gear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--p-border-strong);
+  background: var(--p-btn-bg);
+  color: var(--p-text-2);
+  cursor: pointer;
+  transition: transform 160ms ease, color 160ms ease, background 160ms ease, border-color 160ms ease;
+}
+
+.icon-gear-btn:hover {
+  color: var(--p-text);
+  border-color: var(--p-accent);
+  background: var(--p-item-active);
+}
+
+.icon-gear-btn:active {
+  transform: scale(0.95);
+}
+
+.compact-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.theme-compact-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--p-border);
+  background: var(--p-surface);
+  color: var(--p-text);
+  cursor: pointer;
+  text-align: left;
+  transition: transform 150ms ease, border-color 150ms ease, background 150ms ease;
+}
+
+.theme-compact-card:hover {
+  border-color: var(--p-border-strong);
+  background: var(--p-item-active);
+}
+
+.theme-compact-card:active {
+  transform: scale(0.97);
+}
+
+.theme-compact-card.is-active {
+  border-color: var(--p-accent);
+  box-shadow: 0 0 0 1px var(--p-accent);
+}
+
+.compact-card-dots {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.compact-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+}
+
+.compact-dot + .compact-dot {
+  margin-left: -4px;
+}
+
+.compact-card-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--p-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.compact-tweaks-card {
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.compact-tweaks-card .feature-card-header {
+  margin-bottom: 0;
+}
+
+.compact-tweaks-card .feature-title {
+  font-size: 12.5px;
+}
+
+.open-studio-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* ── Full-Page Options Studio ────────────────────────────────── */
+body.options-page {
+  width: 100%;
+  min-width: 0;
+  max-width: 700px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 24px 20px 40px;
+  overflow-y: auto;
+}
+
+body.options-page .popup-container {
+  gap: 14px;
+}
+
+body.options-page .popup-content-body {
+  max-height: none;
+  overflow: visible;
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+
+.backdrop-switcher {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--p-pill-bg);
+  border: 1px solid var(--p-border);
+  margin-bottom: 10px;
+}
+
+.backdrop-switch-btn {
+  padding: 8px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--p-text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.backdrop-switch-btn.active {
+  background: var(--p-surface);
+  color: var(--p-text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
 }
 
 
