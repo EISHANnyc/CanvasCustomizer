@@ -71,6 +71,7 @@ document.addEventListener('DOMContentLoaded', function() {
   // ── Segmented Navigation Tabs ────────────────────────────────
   var navTabs = document.querySelectorAll('.popup-nav-tab');
   var tabPanes = document.querySelectorAll('.popup-tab-pane');
+  var tabStorageKey = document.body.classList.contains('options-page') ? 'vibe_active_popup_tab' : 'vibe_active_popup_inline_tab';
   navTabs.forEach(function(tab) {
     tab.addEventListener('click', function() {
       var target = tab.getAttribute('data-tab');
@@ -82,12 +83,12 @@ document.addEventListener('DOMContentLoaded', function() {
       tabPanes.forEach(function(pane) {
         pane.classList.toggle('active', pane.getAttribute('data-pane') === target);
       });
-      try { localStorage.setItem('vibe_active_popup_tab', target); } catch(e) {}
+      try { localStorage.setItem(tabStorageKey, target); } catch(e) {}
     });
   });
 
   try {
-    var savedTab = localStorage.getItem('vibe_active_popup_tab');
+    var savedTab = localStorage.getItem(tabStorageKey);
     if (savedTab) {
       var targetTab = document.querySelector('.popup-nav-tab[data-tab="' + savedTab + '"]');
       if (targetTab) targetTab.click();
@@ -2146,6 +2147,7 @@ document.addEventListener('DOMContentLoaded', function() {
   var quickAccentPicker = document.getElementById('quick-accent-picker');
   var quickAccentHex = document.getElementById('quick-accent-hex');
   var quickAccentResetBtn = document.getElementById('quick-accent-reset-btn');
+  var popupAccentBtns = document.querySelectorAll('.accent-dot-btn[data-quick-accent]');
 
   function updateQuickAccentUI(col) {
     if (!col) {
@@ -2153,9 +2155,25 @@ document.addEventListener('DOMContentLoaded', function() {
       var curP = catalog[activePresetId] || catalog['pal-matcha-latte'];
       col = (curP && curP.colors && (curP.colors.accent || curP.colors.links)) || '#8EB894';
     }
+    var up = String(col).toUpperCase();
     if (quickAccentPicker) quickAccentPicker.value = col;
-    if (quickAccentHex) quickAccentHex.textContent = col.toUpperCase();
+    if (quickAccentHex) quickAccentHex.textContent = up;
+    popupAccentBtns.forEach(function(btn) {
+      btn.classList.toggle('active', String(btn.getAttribute('data-quick-accent') || '').toUpperCase() === up);
+    });
   }
+
+  popupAccentBtns.forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var val = btn.getAttribute('data-quick-accent');
+      if (!val) return;
+      updateQuickAccentUI(val);
+      sendLiveParam('vibe_accent_color', val);
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+        chrome.storage.local.set({ vibe_accent_color: val });
+      }
+    });
+  });
 
   if (quickAccentPicker) {
     quickAccentPicker.addEventListener('input', function() {

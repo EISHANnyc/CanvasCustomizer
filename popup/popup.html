@@ -7,7 +7,7 @@
 </head>
 <body>
   <div class="popup-container">
-    <!-- TOP HEADER: Remote Control Bar -->
+    <!-- TOP HEADER: Remote Control Bar + 3-Tab Segmented Switch -->
     <header class="app-header">
       <div class="header-main">
         <div class="brand-wrap">
@@ -21,59 +21,137 @@
             <svg class="mode-toggle-icon" id="quick-mode-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
             <span id="quick-mode-label">Dark</span>
           </button>
-          <button type="button" class="icon-gear-btn" id="open-options-btn" title="Studio, Backdrops &amp; Settings" aria-label="Open Studio and Settings">
+          <button type="button" class="icon-gear-btn" id="open-options-btn" title="Open Full Studio &amp; Backdrops" aria-label="Open Full Studio and Settings">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
         </div>
       </div>
+
+      <nav class="popup-nav-segmented" role="tablist" aria-label="Popup views">
+        <button type="button" class="popup-nav-tab active" data-tab="themes" role="tab" aria-selected="true">Themes</button>
+        <button type="button" class="popup-nav-tab" data-tab="studio" role="tab" aria-selected="false">Studio</button>
+        <button type="button" class="popup-nav-tab" data-tab="sync" role="tab" aria-selected="false">Sync</button>
+      </nav>
     </header>
 
-    <!-- REMOTE CONTROL BODY -->
+    <!-- 3-TAB INLINE REMOTE BODY -->
     <main class="popup-content-body">
-      <div class="pane-inner">
-        <div class="compact-theme-grid" id="theme-group-list"></div>
+      <!-- TAB 1: THEMES (Daily Switches Only) -->
+      <section class="popup-tab-pane active" data-pane="themes" role="tabpanel">
+        <div class="pane-inner">
+          <div class="compact-theme-grid" id="theme-group-list"></div>
 
-        <div class="feature-card compact-tweaks-card">
-          <div class="feature-card-header">
-            <div class="feature-title-wrap">
-              <span class="feature-title">Soft Eye Comfort</span>
+          <div class="feature-card compact-tweaks-card">
+            <div class="feature-card-header">
+              <div class="feature-title-wrap">
+                <span class="feature-title">Soft Eye Comfort</span>
+              </div>
+              <label class="apple-switch" title="Toggle Soft Eye Comfort Filter">
+                <input type="checkbox" id="soft-night-toggle">
+                <span class="slider"></span>
+              </label>
             </div>
-            <label class="apple-switch" title="Toggle Soft Eye Comfort Filter">
-              <input type="checkbox" id="soft-night-toggle">
-              <span class="slider"></span>
-            </label>
-          </div>
 
-          <div class="feature-card-divider"></div>
+            <div class="feature-card-divider"></div>
 
-          <div class="feature-card-header">
-            <div class="feature-title-wrap">
-              <span class="feature-title">GPA Calculator Card</span>
-            </div>
-            <label class="apple-switch" title="Toggle GPA Calculator Card on Dashboard">
-              <input type="checkbox" id="gpa-toggle" checked>
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <div class="feature-card-divider"></div>
-
-          <div class="feature-slider-block">
-            <div class="slider-title-row">
-              <span class="feature-title">Corner Radius</span>
-              <span class="value-pill" id="radius-val">14px</span>
-            </div>
-            <div class="slider-track-wrap">
-              <input type="range" id="radius-slider" min="0" max="24" value="14">
+            <div class="feature-card-header">
+              <div class="feature-title-wrap">
+                <span class="feature-title">GPA Calculator Card</span>
+              </div>
+              <label class="apple-switch" title="Toggle GPA Calculator Card on Dashboard">
+                <input type="checkbox" id="gpa-toggle" checked>
+                <span class="slider"></span>
+              </label>
             </div>
           </div>
         </div>
+      </section>
 
-        <button type="button" class="tactile-btn secondary open-studio-btn" id="open-options-link">
-          Open Studio, Backdrops &amp; Sync
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-        </button>
-      </div>
+      <!-- TAB 2: STUDIO (Progressive Disclosure Customization) -->
+      <section class="popup-tab-pane" data-pane="studio" role="tabpanel">
+        <div class="pane-inner">
+          <div class="feature-card compact-tweaks-card">
+            <div class="feature-slider-block">
+              <div class="slider-title-row">
+                <span class="feature-title">Corner Radius</span>
+                <span class="value-pill" id="radius-val">14px</span>
+              </div>
+              <div class="slider-track-wrap">
+                <input type="range" id="radius-slider" min="0" max="24" value="14">
+              </div>
+            </div>
+
+            <div class="feature-card-divider"></div>
+
+            <div class="feature-card-header" style="margin-bottom:8px;">
+              <div class="feature-title-wrap">
+                <span class="feature-title">Brand Accent</span>
+              </div>
+              <button type="button" class="mini-text-btn" id="quick-accent-reset-btn" title="Reset to preset default">Reset</button>
+            </div>
+            <div class="accent-swatch-row" id="popup-accent-swatches" role="group" aria-label="Brand accent presets">
+              <button type="button" class="accent-dot-btn" data-quick-accent="#E57B60" style="--swatch:#E57B60;" title="Terracotta"></button>
+              <button type="button" class="accent-dot-btn" data-quick-accent="#F472B6" style="--swatch:#F472B6;" title="Blossom Pink"></button>
+              <button type="button" class="accent-dot-btn" data-quick-accent="#A78BFA" style="--swatch:#A78BFA;" title="Dracula Violet"></button>
+              <button type="button" class="accent-dot-btn" data-quick-accent="#60A5FA" style="--swatch:#60A5FA;" title="Sky Blue"></button>
+              <button type="button" class="accent-dot-btn" data-quick-accent="#34D399" style="--swatch:#34D399;" title="Mint"></button>
+              <button type="button" class="accent-dot-btn" data-quick-accent="#FBBF24" style="--swatch:#FBBF24;" title="Amber"></button>
+              <button type="button" class="accent-dot-btn" data-quick-accent="#F87171" style="--swatch:#F87171;" title="Coral Red"></button>
+              <button type="button" class="accent-dot-btn" data-quick-accent="#8EB894" style="--swatch:#8EB894;" title="Matcha Sage"></button>
+            </div>
+
+            <div class="feature-card-divider"></div>
+
+            <div class="feature-card-header">
+              <div class="feature-title-wrap">
+                <span class="feature-title">Open Links in New Tab</span>
+              </div>
+              <label class="apple-switch" title="Open course &amp; assignment links in a new tab">
+                <input type="checkbox" id="open-new-tab-toggle">
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <button type="button" class="tactile-btn secondary open-studio-btn" id="open-options-link">
+            Full Studio &amp; Backdrops
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- TAB 3: SYNC (Inline Phone Companion Sync) -->
+      <section class="popup-tab-pane" data-pane="sync" role="tabpanel">
+        <div class="pane-inner">
+          <div class="feature-card">
+            <div class="feature-card-header">
+              <div class="feature-title-wrap">
+                <span class="feature-title">Sync to Phone</span>
+                <span class="feature-desc" id="phone-sync-status">Two-way task &amp; done sync</span>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <button type="button" class="mini-text-btn" id="phone-new-code-btn" title="Generate 6-char pairing code">New</button>
+                <button type="button" class="mini-text-btn" id="phone-copy-token-btn" title="Copy pairing code">Copy</button>
+              </div>
+            </div>
+            <div class="url-input-wrap" style="margin-top:8px;">
+              <input type="text" id="phone-sync-token" placeholder="6-char pairing code">
+            </div>
+            <div class="feature-sub-row" style="margin-top:8px;">
+              <div class="sub-label-wrap">
+                <span class="sub-label">Auto-sync daily</span>
+              </div>
+              <label class="apple-switch" title="Auto-sync on Canvas open">
+                <input type="checkbox" id="phone-autosync-toggle">
+                <span class="slider"></span>
+              </label>
+            </div>
+            <button type="button" class="tactile-btn primary" id="phone-sync-btn" style="width:100%;margin-top:10px;">
+              Sync Canvas Now
+            </button>
+          </div>
+        </div>
+      </section>
     </main>
   </div>
 

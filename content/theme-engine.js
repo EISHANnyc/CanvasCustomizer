@@ -882,8 +882,7 @@
     var targetParts = getDatePartsInTz(dateObj);
 
     var diffMs = dateObj.getTime() - now.getTime();
-    var diffMinutes = Math.round(diffMs / 60000);
-    var diffHours = Math.round(diffMs / 3600000);
+    var diffMinutes = diffMs <= 0 ? Math.floor(diffMs / 60000) : Math.max(1, Math.ceil(diffMs / 60000));
 
     var todayStart = Date.UTC(nowParts.year, nowParts.month, nowParts.day);
     var targetStart = Date.UTC(targetParts.year, targetParts.month, targetParts.day);
@@ -905,7 +904,7 @@
     }
 
     // Overdue or due now (within -3 hours to 0)
-    if (diffMinutes <= 0 && diffMinutes >= -180) {
+    if (diffMs <= 0 && diffMinutes >= -180) {
       return {
         label: 'Due Now',
         countdownShort: 'Due Now',
@@ -916,7 +915,7 @@
     }
 
     // Critical: < 1 hour
-    if (diffMinutes > 0 && diffMinutes < 60) {
+    if (diffMs > 0 && diffMs < 3600000) {
       return {
         label: 'Due in ' + diffMinutes + 'm',
         countdownShort: 'In ' + diffMinutes + 'm',
@@ -927,10 +926,13 @@
     }
 
     // Imminent: 1 to 5 hours
-    if (diffHours >= 1 && diffHours < 6) {
+    if (diffMs >= 3600000 && diffMs < 6 * 3600000) {
+      var hrsLeft = Math.floor(diffMs / 3600000);
+      var remMins = Math.floor((diffMs % 3600000) / 60000);
+      var hrSpan = hrsLeft + 'h' + (remMins >= 15 ? ' ' + remMins + 'm' : '');
       return {
-        label: 'In ' + diffHours + 'h · ' + timeStr,
-        countdownShort: 'In ' + diffHours + 'h',
+        label: 'In ' + hrSpan + ' · ' + timeStr,
+        countdownShort: 'In ' + hrSpan,
         urgencyTier: 'critical',
         modifier: 'vibe-urgency-critical',
         timeStr: timeStr
@@ -973,10 +975,10 @@
       };
     }
 
-    // Due in > 6 days
+    // Due in > 6 days (use targetParts.day so active timezone matches mName across midnight boundaries)
     return {
-      label: 'In ' + dayDiff + 'd · ' + mName + ' ' + dateObj.getDate(),
-      countdownShort: mName + ' ' + dateObj.getDate(),
+      label: 'In ' + dayDiff + 'd · ' + mName + ' ' + targetParts.day,
+      countdownShort: mName + ' ' + targetParts.day,
       urgencyTier: 'relaxed',
       modifier: 'vibe-urgency-relaxed',
       timeStr: timeStr
@@ -1133,7 +1135,7 @@
         ev.style.setProperty('border-radius', '6px', 'important');
 
         // 2. Soft background tint based on theme mode
-        var alpha = isLight ? '0.14' : '0.22';
+        var alpha = isLight ? '0.28' : '0.44';
         var tint = 'var(--bcbackground-1)';
         var rgbMatch = courseColor.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
         if (rgbMatch) {
@@ -2136,10 +2138,12 @@
   }
 
   function pctToGpa(pct, scaleKey, customScaleData) {
+    var numPct = Number(pct);
+    if (!isFinite(numPct)) return { gpa: 0, letter: 'F' };
     var scale = getActiveGpaScale(scaleKey, customScaleData);
     for (var i = 0; i < scale.breaks.length; i++) {
       var b = scale.breaks[i];
-      if (pct >= b.min) {
+      if (numPct >= b.min) {
         return { gpa: b.gpa, letter: b.letter || '' };
       }
     }
@@ -2152,7 +2156,7 @@
       callback(cachedCourseScores);
       return;
     }
-    var url = '/api/v1/courses?include[]=total_scores&enrollment_state=active&per_page=50';
+    var url = '/api/v1/courses?include[]=total_scores&include[]=current_grading_period_scores&enrollment_state=active&per_page=50';
     fetch(url, { credentials: 'same-origin' })
       .then(function(r) { return r.json(); })
       .then(function(data) {
@@ -2162,14 +2166,34 @@
           var c = data[i];
           var score = null;
           if (c.enrollments && c.enrollments.length) {
-            for (var j = 0; j < c.enrollments.length; j++) {
-              var e = c.enrollments[j];
-              if (e.type === 'student' || e.enrollment_state === 'active') {
-                score = (e.computed_current_score !== undefined && e.computed_current_score !== null)
-                  ? e.computed_current_score
-                  : (e.computed_final_score !== undefined ? e.computed_final_score : null);
-                if (score !== null) break;
+            // Prefer student enrollment first so TA/observer roles never shadow student grades
+            var ordered = c.enrollments.slice().sort(function(a, b) {
+              var aStu = (a && (a.type === 'student' || a.role === 'StudentEnrollment')) ? 0 : 1;
+              var bStu = (b && (b.type === 'student' || b.role === 'StudentEnrollment')) ? 0 : 1;
+              return aStu - bStu;
+            });
+            for (var j = 0; j < ordered.length; j++) {
+              var e = ordered[j];
+              if (!e) continue;
+              var isStudent = (e.type === 'student' || e.role === 'StudentEnrollment');
+              if (!isStudent && e.enrollment_state !== 'active') continue;
+              var periodCur = (e.current_period_computed_current_score !== undefined && e.current_period_computed_current_score !== null)
+                ? Number(e.current_period_computed_current_score) : null;
+              var curScore = (e.computed_current_score !== undefined && e.computed_current_score !== null)
+                ? Number(e.computed_current_score)
+                : ((e.current_score !== undefined && e.current_score !== null) ? Number(e.current_score) : null);
+              var finScore = (e.computed_final_score !== undefined && e.computed_final_score !== null)
+                ? Number(e.computed_final_score)
+                : ((e.final_score !== undefined && e.final_score !== null) ? Number(e.final_score) : null);
+              // Never fall back to final_score === 0 when current_score is null (means nothing is graded yet)
+              if (periodCur !== null && isFinite(periodCur)) {
+                score = periodCur;
+              } else if (curScore !== null && isFinite(curScore)) {
+                score = curScore;
+              } else if (finScore !== null && isFinite(finScore) && finScore > 0) {
+                score = finScore;
               }
+              if (score !== null) break;
             }
           }
           results.push({ id: String(c.id), name: c.name || 'Course', code: c.course_code || '', score: score });
@@ -2186,23 +2210,26 @@
     var breakdown = [];
     for (var i = 0; i < courses.length; i++) {
       var c = courses[i];
-      if (c.score === null || c.score === undefined || c.score === 0) continue;
-      var hasExplicitCredits = courseCredits && parseFloat(courseCredits[String(c.id)]) > 0;
+      if (!c || c.score === null || c.score === undefined || !isFinite(Number(c.score))) continue;
+      var numScore = Number(c.score);
+      var hasExplicitCredits = courseCredits && isFinite(parseFloat(courseCredits[String(c.id)])) && parseFloat(courseCredits[String(c.id)]) > 0;
       var isNonCreditCourse = /\bco-?op\b|\borientation\b/i.test((c.name || '') + ' ' + (c.code || ''));
       if (isNonCreditCourse && !hasExplicitCredits) continue;
-      var info = pctToGpa(c.score, scaleKey, customScaleData);
+      var info = pctToGpa(numScore, scaleKey, customScaleData);
       var crVal = hasExplicitCredits
         ? parseFloat(courseCredits[String(c.id)])
         : 3;
       weightedTotal += info.gpa * crVal;
       totalCredits += crVal;
       count++;
-      breakdown.push({ name: c.name, code: c.code, score: c.score, gpa: info.gpa, letter: info.letter, id: c.id, credits: crVal });
+      breakdown.push({ name: c.name, code: c.code, score: numScore, gpa: info.gpa, letter: info.letter, id: c.id, credits: crVal });
     }
     var semGpa = totalCredits > 0 ? (weightedTotal / totalCredits) : null;
     var cumGpa = semGpa;
-    if (pastGpa !== null && pastGpa !== undefined && pastCredits > 0 && totalCredits > 0) {
-      cumGpa = ((pastGpa * pastCredits) + weightedTotal) / (pastCredits + totalCredits);
+    var validPastGpa = (pastGpa !== null && pastGpa !== undefined && pastGpa !== '') ? Number(pastGpa) : NaN;
+    var validPastCr = (pastCredits !== null && pastCredits !== undefined && pastCredits !== '') ? Number(pastCredits) : 0;
+    if (isFinite(validPastGpa) && validPastGpa >= 0 && isFinite(validPastCr) && validPastCr > 0 && totalCredits > 0) {
+      cumGpa = ((validPastGpa * validPastCr) + weightedTotal) / (validPastCr + totalCredits);
     }
     return { semGpa: semGpa, cumGpa: cumGpa, breakdown: breakdown, count: count, totalCredits: totalCredits };
   }
@@ -2938,13 +2965,26 @@
     } catch (e) {}
   }
 
-  function getDismissedTasks() {
-    try {
-      var saved = localStorage.getItem('vibe_dismissed_tasks_v2');
-      return saved ? JSON.parse(saved) : {};
-    } catch (e) {
-      return {};
+  // Dismiss/Restore feature removed — purge any legacy hidden-task keys silently so nothing stays trapped
+  try {
+    localStorage.removeItem('vibe_dismissed_tasks_v2');
+    localStorage.removeItem('vibe_dismissed_graded_v1');
+    localStorage.removeItem('vibe_dismissed_tasks');
+    localStorage.removeItem('vibe_dismissed_todo');
+    localStorage.removeItem('vibe_dismissed_graded');
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+      chrome.storage.local.remove([
+        'vibe_dismissed_tasks_v2',
+        'vibe_dismissed_graded_v1',
+        'vibe_dismissed_tasks',
+        'vibe_dismissed_todo',
+        'vibe_dismissed_graded'
+      ]);
     }
+  } catch (e) {}
+
+  function getDismissedTasks() {
+    return {};
   }
 
   var debouncedCloudSyncTimer = null;
@@ -3049,12 +3089,23 @@
     } catch (e) {}
   }
 
-  function removeManuallyCompletedTask(key) {
-    if (!key) return;
+  function removeManuallyCompletedTask(key, titleFallback) {
+    if (!key && !titleFallback) return;
     try {
       var map = getManuallyCompletedTasks();
-      delete map[key];
+      var normTarget = titleFallback ? normalizeTextKey(titleFallback) : '';
+      if (key && map[key]) delete map[key];
+      if (normTarget) {
+        Object.keys(map).forEach(function(k) {
+          var entry = map[k];
+          if (entry && normalizeTextKey(entry.title) === normTarget) {
+            delete map[k];
+          }
+        });
+      }
       localStorage.setItem('vibe_completed_tasks_v1', JSON.stringify(map));
+      localStorage.removeItem('vibe_cached_graded_v1');
+      localStorage.removeItem('vibe_cached_upcoming_v1');
       try {
         if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
           chrome.runtime.sendMessage({ type: 'VIBE_PUSH_DONE_IDS', doneIds: Object.keys(map) }, function() {
@@ -3065,18 +3116,18 @@
       scheduleDebouncedCloudSync();
       lastGradedFetchTime = 0;
       if (Array.isArray(cachedGradedItems)) {
-        cachedGradedItems = cachedGradedItems.filter(function(x) { return x.key !== key; });
+        cachedGradedItems = cachedGradedItems.filter(function(x) {
+          if (!x) return false;
+          if (key && x.key === key) return false;
+          if (normTarget && normalizeTextKey(x.title) === normTarget && !x.isSubmitted && (x.score === null || x.score === undefined)) return false;
+          return true;
+        });
       }
     } catch (e) {}
   }
 
   function getDismissedGraded() {
-    try {
-      var saved = localStorage.getItem('vibe_dismissed_graded_v1');
-      return saved ? JSON.parse(saved) : {};
-    } catch (e) {
-      return {};
-    }
+    return {};
   }
 
   function unDismissTask(key) {
@@ -3099,6 +3150,17 @@
   }
 
   var pendingRestoreFlights = {};
+  var pendingRestoreClearTimer = null;
+  var isRestoringAll = false;
+  var cachedNicknames = null;
+
+  function scheduleClearPendingFlights() {
+    if (pendingRestoreClearTimer) clearTimeout(pendingRestoreClearTimer);
+    pendingRestoreClearTimer = setTimeout(function() {
+      pendingRestoreFlights = {};
+      pendingRestoreClearTimer = null;
+    }, 900);
+  }
 
   function flipOpenSpaceBelow(destRow, shiftPx, delayMs) {
     if (!destRow || !shiftPx || typeof HTMLElement.prototype.animate !== 'function') return;
@@ -3134,12 +3196,36 @@
     if (!destRow) return;
     var prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReduced || !fromRect || !fromRect.width || !fromRect.height || typeof HTMLElement.prototype.animate !== 'function') {
+      destRow.style.removeProperty('opacity');
       return;
     }
     var delay = delayMs || 0;
     // Measure final destination geometry ONCE (zero layout reflow during animation!)
     var toRect = destRow.getBoundingClientRect();
-    if (!toRect || !toRect.width || !toRect.height) return;
+    if (!toRect || !toRect.width || !toRect.height) {
+      destRow.style.removeProperty('opacity');
+      return;
+    }
+
+    // If destination row is scrolled out of its list viewport, fade in gently instead of flying off-card
+    var listBox = destRow.closest('#vibe-todo-card-list, #vibe-graded-card-list');
+    if (listBox) {
+      var boxRect = listBox.getBoundingClientRect();
+      if (toRect.bottom < boxRect.top - 12 || toRect.top > boxRect.bottom + 12) {
+        destRow.style.removeProperty('opacity');
+        destRow.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+        return;
+      }
+    }
+
+    // Remove any previous in-flight ghost for the same row key so rapid toggles never stack dupes
+    var flyKey = destRow.getAttribute('data-key') || '';
+    if (flyKey) {
+      var oldGhosts = document.querySelectorAll('.vibe-fly-ghost[data-fly-key="' + CSS.escape(flyKey) + '"]');
+      for (var og = 0; og < oldGhosts.length; og++) {
+        if (oldGhosts[og].parentNode) oldGhosts[og].remove();
+      }
+    }
 
     // Hide real row until the flying ghost settles down into it
     destRow.style.setProperty('opacity', '0', 'important');
@@ -3148,6 +3234,7 @@
 
     var ghost = document.createElement('div');
     ghost.className = 'vibe-fly-ghost';
+    if (flyKey) ghost.setAttribute('data-fly-key', flyKey);
     ghost.innerHTML = ghostHtml || destRow.innerHTML;
     ghost.style.left = fromRect.left + 'px';
     ghost.style.top = fromRect.top + 'px';
@@ -3160,6 +3247,19 @@
     var scaleX = toRect.width / Math.max(1, fromRect.width);
     var liftScaleX = (1.035 * (0.5 + 0.5 * scaleX)).toFixed(3);
     var settleScaleX = (0.992 * scaleX).toFixed(3);
+
+    var landed = false;
+    var failsafeTimer = null;
+    function finishLanding() {
+      if (landed) return;
+      landed = true;
+      if (failsafeTimer) {
+        clearTimeout(failsafeTimer);
+        failsafeTimer = null;
+      }
+      if (destRow) destRow.style.removeProperty('opacity');
+      if (ghost && ghost.parentNode) ghost.remove();
+    }
 
     // 4-stage tactile physics: pick up -> glide arc -> cushion put-down -> rest
     var anim = ghost.animate([
@@ -3174,19 +3274,23 @@
       easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
       fill: 'forwards'
     });
-    function finishLanding() {
-      destRow.style.removeProperty('opacity');
-      if (ghost.parentNode) ghost.remove();
-    }
     anim.onfinish = finishLanding;
     anim.oncancel = finishLanding;
+    // Hard failsafe so throttled background tabs or rapid re-renders never leave a stuck ghost
+    failsafeTimer = setTimeout(finishLanding, 420 + delay + 140);
   }
 
   function restoreAllDismissedItems(presetId) {
-    // Capture source rects of manually completed items in Completed so they fly diagonally back to Tasks!
+    if (isRestoringAll) return;
+    isRestoringAll = true;
+    setTimeout(function() { isRestoringAll = false; }, 550);
+    // Capture source rects of manually completed items in Completed so they fly diagonally back to Tasks immediately!
     pendingRestoreFlights = {};
+    scheduleClearPendingFlights();
+    var manualMap = {};
+    var manualList = [];
     try {
-      var manualMap = getManuallyCompletedTasks();
+      manualMap = getManuallyCompletedTasks() || {};
       var gradListEl = document.getElementById('vibe-graded-card-list');
       if (gradListEl) {
         var gRows = gradListEl.querySelectorAll('.vibe-minimal-row[data-key]');
@@ -3197,10 +3301,25 @@
           if (gk && (manualMap[gk] || gr.querySelector('.vibe-check-manual'))) {
             var r = gr.getBoundingClientRect();
             if (r.width > 0 && r.height > 0) {
-              pendingRestoreFlights[gk] = { rect: r, html: gr.innerHTML, delay: Math.min(staggerIdx * 45, 220) };
+              var flightInfo = { rect: r, html: gr.innerHTML, delay: Math.min(staggerIdx * 40, 200) };
+              pendingRestoreFlights[gk] = flightInfo;
+              var tEl = gr.querySelector('.vibe-minimal-title');
+              var normT = normalizeTextKey(tEl ? tEl.textContent : '');
+              if (normT) pendingRestoreFlights['title:' + normT] = flightInfo;
               staggerIdx++;
             }
           }
+        }
+      }
+      for (var mk in manualMap) {
+        if (manualMap.hasOwnProperty(mk) && manualMap[mk]) {
+          var mi = Object.assign({}, manualMap[mk]);
+          mi.key = mi.key || mk;
+          mi.isCompleted = false;
+          mi.isGraded = false;
+          if (mi.dateObj) mi.dateObj = parseItemDate(mi.dateObj);
+          if (mi.dueDateObj) mi.dueDateObj = parseItemDate(mi.dueDateObj);
+          manualList.push(mi);
         }
       }
       localStorage.removeItem('vibe_dismissed_tasks_v2');
@@ -3209,6 +3328,8 @@
       localStorage.removeItem('vibe_dismissed_tasks');
       localStorage.removeItem('vibe_dismissed_todo');
       localStorage.removeItem('vibe_dismissed_graded');
+      localStorage.removeItem('vibe_cached_upcoming_v1');
+      localStorage.removeItem('vibe_cached_graded_v1');
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
         chrome.storage.local.set({
           vibe_dismissed_tasks_v2: {},
@@ -3228,11 +3349,62 @@
       } catch (e) {}
       scheduleDebouncedCloudSync();
     } catch (e) {}
-    cachedPlannerItems = null;
-    lastPlannerFetchTime = 0;
-    cachedGradedItems = null;
-    lastGradedFetchTime = 0;
-    initTodoReformatter(presetId || DEFAULT_PRESET_ID);
+
+    // Instant (<5ms) in-memory restore so flights fire on frame 1 without waiting for network!
+    var pid = presetId || DEFAULT_PRESET_ID;
+    var manualNormSet = {};
+    for (var m = 0; m < manualList.length; m++) {
+      var mn = normalizeTextKey(manualList[m].title);
+      if (mn) manualNormSet[mn] = true;
+    }
+    var nextGraded = Array.isArray(cachedGradedItems)
+      ? cachedGradedItems.filter(function(it) {
+          if (!it) return false;
+          if (it.isCompleted) return false;
+          if (manualMap[it.key]) return false;
+          var itNorm = normalizeTextKey(it.title);
+          if (itNorm && manualNormSet[itNorm] && !it.isSubmitted && (it.score === null || it.score === undefined)) return false;
+          return true;
+        })
+      : [];
+    var basePlanner = Array.isArray(cachedPlannerItems) ? cachedPlannerItems.slice() : [];
+    var existingKeys = {};
+    var existingTitles = {};
+    for (var bp = 0; bp < basePlanner.length; bp++) {
+      if (basePlanner[bp]) {
+        if (basePlanner[bp].key) existingKeys[basePlanner[bp].key] = true;
+        var bNorm = normalizeTextKey(basePlanner[bp].title);
+        if (bNorm) existingTitles[bNorm] = true;
+      }
+    }
+    for (var rIdx = 0; rIdx < manualList.length; rIdx++) {
+      var ml = manualList[rIdx];
+      if (!ml || ml.isCustomTask) continue;
+      var mlNorm = normalizeTextKey(ml.title);
+      if ((ml.key && existingKeys[ml.key]) || (mlNorm && existingTitles[mlNorm])) continue;
+      if (ml.key) existingKeys[ml.key] = true;
+      if (mlNorm) existingTitles[mlNorm] = true;
+      basePlanner.push(ml);
+    }
+    cachedGradedItems = nextGraded;
+    cachedPlannerItems = basePlanner;
+
+    var duoContainer = document.getElementById('vibe-side-duo');
+    if (duoContainer) {
+      var domNow = harvestNativeTodoAndEvents();
+      var mergedNow = mergeUpcomingItems(basePlanner, domNow, nextGraded);
+      renderReformattedWidget(duoContainer, mergedNow, nextGraded, pid);
+      persistSidebarCache(basePlanner, nextGraded);
+    }
+
+    // Only refresh from Canvas API if local planner cache was empty (prevents duplicate flash mid-restore)
+    if (!basePlanner.length) {
+      setTimeout(function() {
+        lastPlannerFetchTime = 0;
+        lastGradedFetchTime = 0;
+        initTodoReformatter(pid);
+      }, 600);
+    }
   }
 
   var undoToastTimeout = null;
@@ -3262,8 +3434,20 @@
     requestAnimationFrame(function() {
       toast.classList.add('vibe-undo-visible');
       toast.style.opacity = '1';
-      toast.style.transform = 'translateY(0) scale(1)';
       toast.style.pointerEvents = 'auto';
+      if (typeof toast.animate === 'function' && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+        toast.animate([
+          { opacity: 0, transform: 'translate3d(0, 18px, 0) scale(0.95)' },
+          { opacity: 1, transform: 'translate3d(0, -2px, 0) scale(1.015)', offset: 0.72 },
+          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
+        ], {
+          duration: 300,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          fill: 'forwards'
+        });
+      } else {
+        toast.style.transform = 'translateY(0) scale(1)';
+      }
     });
 
     var actionBtn = toast.querySelector('#vibe-undo-action-btn');
@@ -3295,10 +3479,15 @@
   function parseItemDate(dateVal) {
     if (!dateVal) return null;
     if (dateVal instanceof Date) return isNaN(dateVal.getTime()) ? null : dateVal;
-    var d = new Date(dateVal);
+    var str = String(dateVal).trim();
+    // Guard bare YYYY-MM-DD against JS UTC midnight shift (e.g. "2026-12-16" becoming Dec 15 4pm in GMT-8)
+    var ymdOnly = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (ymdOnly) {
+      return new Date(parseInt(ymdOnly[1], 10), parseInt(ymdOnly[2], 10) - 1, parseInt(ymdOnly[3], 10), 23, 59, 0);
+    }
+    var d = new Date(str);
     if (!isNaN(d.getTime())) return d;
 
-    var str = String(dateVal).trim();
     var now = new Date();
 
     if (/today/i.test(str)) {
@@ -3331,20 +3520,27 @@
     }
 
     var monthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-    var parts = str.match(/([a-z]{3,})\s+(\d{1,2})(?:\s+at\s+(\d{1,2}):(\d{2})\s*(am|pm)?)?/i);
+    var parts = str.match(/([a-z]{3,})\s+(\d{1,2})(?:,?\s*(\d{4}))?(?:\s+at\s+(\d{1,2}):(\d{2})\s*(am|pm)?)?/i);
     if (parts) {
       var mIdx = monthNames.indexOf(parts[1].toLowerCase().slice(0, 3));
       if (mIdx !== -1) {
         var day = parseInt(parts[2], 10);
+        var explicitYear = parts[3] ? parseInt(parts[3], 10) : null;
         var h = 23, m = 59;
-        if (parts[3] && parts[4]) {
-          h = parseInt(parts[3], 10);
-          m = parseInt(parts[4], 10);
-          var ap = (parts[5] || '').toLowerCase();
+        if (parts[4] && parts[5]) {
+          h = parseInt(parts[4], 10);
+          m = parseInt(parts[5], 10);
+          var ap = (parts[6] || '').toLowerCase();
           if (ap === 'pm' && h < 12) h += 12;
           if (ap === 'am' && h === 12) h = 0;
         }
-        return new Date(now.getFullYear(), mIdx, day, h, m);
+        var yr = explicitYear || now.getFullYear();
+        var candidate = new Date(yr, mIdx, day, h, m);
+        // Handle Dec->Jan year boundary when Canvas omits the year (e.g. "Jan 5" parsed in December)
+        if (!explicitYear && (now.getTime() - candidate.getTime()) > 180 * 86400000) {
+          candidate = new Date(yr + 1, mIdx, day, h, m);
+        }
+        return candidate;
       }
     }
     return null;
@@ -3703,32 +3899,114 @@
     return m ? m[1] + '_' + m[2] : null;
   }
 
+  function getReopenedCompletedTasks() {
+    try {
+      var raw = localStorage.getItem('vibe_reopened_completed_v1');
+      var parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) { return []; }
+  }
+  function addReopenedCompletedTask(item) {
+    if (!item) return;
+    try {
+      var list = getReopenedCompletedTasks();
+      var nTitle = normalizeTextKey(item.title);
+      var ent = getEntityIdentifier(item.href);
+      list = list.filter(function(x) {
+        if (!x) return false;
+        if (item.key && x.key === item.key) return false;
+        if (ent && getEntityIdentifier(x.href) === ent) return false;
+        if (nTitle && normalizeTextKey(x.title) === nTitle) return false;
+        return true;
+      });
+      list.push({
+        key: item.key || ('reopened_' + Date.now()),
+        id: item.id || item.key,
+        title: item.title || 'Task',
+        course: item.course || 'COURSE',
+        courseId: item.courseId || null,
+        type: item.type || 'assignment',
+        href: item.href || '#',
+        dateIso: (item.dueDateObj && !isNaN(item.dueDateObj.getTime())) ? item.dueDateObj.toISOString() : ((item.dateObj && !isNaN(item.dateObj.getTime())) ? item.dateObj.toISOString() : new Date().toISOString()),
+        dateStr: item.dateStr || ''
+      });
+      localStorage.setItem('vibe_reopened_completed_v1', JSON.stringify(list));
+    } catch (e) {}
+  }
+  function removeReopenedCompletedTask(key, title, href) {
+    try {
+      var list = getReopenedCompletedTasks();
+      var nTitle = normalizeTextKey(title);
+      var ent = getEntityIdentifier(href);
+      var next = list.filter(function(x) {
+        if (!x) return false;
+        if (key && x.key === key) return false;
+        if (ent && getEntityIdentifier(x.href) === ent) return false;
+        if (nTitle && normalizeTextKey(x.title) === nTitle) return false;
+        return true;
+      });
+      localStorage.setItem('vibe_reopened_completed_v1', JSON.stringify(next));
+    } catch (e) {}
+  }
+
   function mergeUpcomingItems(plannerItems, domItems, gradedItems) {
     var merged = [];
+    var seenKeys = {};
     var seenEntities = {};
     var seenNormTitles = {};
 
+    var reopenedList = getReopenedCompletedTasks();
+    var reopenedEntities = {};
+    var reopenedNormTitles = {};
+    for (var r = 0; r < reopenedList.length; r++) {
+      var rIt = reopenedList[r];
+      if (!rIt) continue;
+      var rEnt = getEntityIdentifier(rIt.href);
+      if (rEnt) reopenedEntities[rEnt] = true;
+      var rNorm = normalizeTextKey(rIt.title);
+      if (rNorm) reopenedNormTitles[rNorm] = true;
+    }
+
+    var completedKeys = {};
     var completedEntities = {};
     var completedNormTitles = {};
     if (Array.isArray(gradedItems)) {
       for (var g = 0; g < gradedItems.length; g++) {
         var gItem = gradedItems[g];
+        if (!gItem) continue;
         var gEnt = getEntityIdentifier(gItem.href);
-        if (gEnt) completedEntities[gEnt] = true;
         var gNorm = normalizeTextKey(gItem.title);
+        if ((gEnt && reopenedEntities[gEnt]) || (gNorm && reopenedNormTitles[gNorm])) continue;
+        if (gItem.key) completedKeys[gItem.key] = true;
+        if (gEnt) completedEntities[gEnt] = true;
         if (gNorm) completedNormTitles[gNorm] = true;
       }
+    }
+    // Also exclude manually completed items so re-renders never resurrect a checked-off task as a duplicate!
+    var manualCompletedMap = getManuallyCompletedTasks() || {};
+    for (var mcKey in manualCompletedMap) {
+      if (!manualCompletedMap.hasOwnProperty(mcKey) || !manualCompletedMap[mcKey]) continue;
+      var mcItem = manualCompletedMap[mcKey];
+      completedKeys[mcKey] = true;
+      if (mcItem.key) completedKeys[mcItem.key] = true;
+      var mcEnt = getEntityIdentifier(mcItem.href);
+      if (mcEnt) completedEntities[mcEnt] = true;
+      var mcNorm = normalizeTextKey(mcItem.title);
+      if (mcNorm) completedNormTitles[mcNorm] = true;
     }
 
     for (var i = 0; i < plannerItems.length; i++) {
       var item = plannerItems[i];
+      if (!item) continue;
       var entityId = getEntityIdentifier(item.href);
       var normT = normalizeTextKey(item.title);
 
-      // Exclude if already in completed/graded items
-      if (entityId && completedEntities[entityId]) continue;
-      if (normT && completedNormTitles[normT]) continue;
+      // Exclude if already in completed/graded/manual-completed items or already added
+      if (item.key && (completedKeys[item.key] || seenKeys[item.key])) continue;
+      if (entityId && (completedEntities[entityId] || seenEntities[entityId])) continue;
+      if (normT && (completedNormTitles[normT] || seenNormTitles[normT])) continue;
 
+      if (item.key) seenKeys[item.key] = true;
       if (entityId) seenEntities[entityId] = true;
       if (normT) seenNormTitles[normT] = true;
 
@@ -3737,6 +4015,8 @@
 
     for (var j = 0; j < domItems.length; j++) {
       var dItem = domItems[j];
+      if (!dItem) continue;
+      if (dItem.key && (seenKeys[dItem.key] || completedKeys[dItem.key])) continue;
       var dEntityId = getEntityIdentifier(dItem.href);
       if (dEntityId && (seenEntities[dEntityId] || completedEntities[dEntityId])) {
         continue;
@@ -3748,6 +4028,7 @@
         continue;
       }
 
+      if (dItem.key) seenKeys[dItem.key] = true;
       if (dEntityId) seenEntities[dEntityId] = true;
       if (dNormT) seenNormTitles[dNormT] = true;
       merged.push(dItem);
@@ -3757,23 +4038,53 @@
     var dismissedMap = getDismissedTasks();
     for (var ctIdx = 0; ctIdx < customTasks.length; ctIdx++) {
       var ct = customTasks[ctIdx];
-      if (!ct || !ct.title || !ct.key || dismissedMap[ct.key]) continue;
+      if (!ct || !ct.title || !ct.key || dismissedMap[ct.key] || completedKeys[ct.key] || seenKeys[ct.key]) continue;
+      var ctNorm = normalizeTextKey(ct.title);
+      if (ctNorm && (completedNormTitles[ctNorm] || seenNormTitles[ctNorm])) continue;
+      seenKeys[ct.key] = true;
+      if (ctNorm) seenNormTitles[ctNorm] = true;
       var ctDate = parseCustomTaskDate(ct.date, ct.time);
       var ctDateLabel = formatCustomTaskLabel(ctDate, ct.date, ct.time);
       merged.push({
         key: ct.key,
         id: ct.key,
         title: ct.title,
-        course: 'Personal',
-        courseId: null,
+        course: ct.course || 'Personal',
+        courseId: ct.courseId || null,
         type: 'assignment',
-        href: '#',
+        href: ct.courseId ? ('/courses/' + ct.courseId) : '#',
         dateObj: ctDate,
         dueDateObj: ctDate,
         dateStr: ctDateLabel,
         customDate: ct.date || '',
-        customTime: ct.time || '23:59',
+        customTime: ct.time || '12:00',
         isCustomTask: true
+      });
+    }
+
+    // Re-inject any Canvas completed/graded tasks the user explicitly moved back to Tasks
+    for (var ri = 0; ri < reopenedList.length; ri++) {
+      var rItem = reopenedList[ri];
+      if (!rItem || !rItem.title || dismissedMap[rItem.key] || completedKeys[rItem.key] || seenKeys[rItem.key]) continue;
+      var rE = getEntityIdentifier(rItem.href);
+      var rN = normalizeTextKey(rItem.title);
+      if ((rE && (seenEntities[rE] || completedEntities[rE])) || (rN && (seenNormTitles[rN] || completedNormTitles[rN]))) continue;
+      if (rItem.key) seenKeys[rItem.key] = true;
+      if (rE) seenEntities[rE] = true;
+      if (rN) seenNormTitles[rN] = true;
+      var rD = rItem.dateIso ? new Date(rItem.dateIso) : new Date();
+      merged.push({
+        key: rItem.key,
+        id: rItem.id || rItem.key,
+        title: rItem.title,
+        course: rItem.course || 'COURSE',
+        courseId: rItem.courseId || null,
+        type: rItem.type || 'assignment',
+        href: rItem.href || '#',
+        dateObj: rD,
+        dueDateObj: rD,
+        dateStr: rItem.dateStr || '',
+        isReopened: true
       });
     }
 
@@ -3904,7 +4215,7 @@
       var m = ('0' + (dp.month + 1)).slice(-2);
       var dayNum = ('0' + dp.day).slice(-2);
       var groupKey = y + '-' + m + '-' + dayNum;
-      if (groupKey < todayKey && !item.isCustomTask) {
+      if (groupKey < todayKey && !item.isCustomTask && !item.isReopened) {
         continue;
       }
       var headerInfo = formatDayGroupHeader(d);
@@ -3933,9 +4244,9 @@
 
     if (!sub) return { score: null, grade: null, isGraded: false, isSubmitted: false };
 
-    if (sub.score !== undefined && sub.score !== null) score = sub.score;
-    else if (sub.entered_score !== undefined && sub.entered_score !== null) score = sub.entered_score;
-    else if (sub.grade !== undefined && sub.grade !== null && !isNaN(parseFloat(sub.grade))) score = parseFloat(sub.grade);
+    if (sub.score !== undefined && sub.score !== null && isFinite(Number(sub.score))) score = Number(sub.score);
+    else if (sub.entered_score !== undefined && sub.entered_score !== null && isFinite(Number(sub.entered_score))) score = Number(sub.entered_score);
+    else if (sub.grade !== undefined && sub.grade !== null && /^\s*-?\d+(?:\.\d+)?\s*$/.test(String(sub.grade))) score = parseFloat(sub.grade);
 
     if (sub.grade !== undefined && sub.grade !== null) grade = String(sub.grade);
     else if (sub.entered_grade !== undefined && sub.entered_grade !== null) grade = String(sub.entered_grade);
@@ -4494,12 +4805,8 @@
   function formatCustomTaskLabel(dt, dateStr, timeStr) {
     if (!dt || isNaN(dt.getTime())) return dateStr || 'Today';
     var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    var h = dt.getHours();
-    var m = dt.getMinutes();
-    var ampm = h >= 12 ? 'PM' : 'AM';
-    var h12 = h % 12 || 12;
-    var timeLabel = h12 + ':' + (m < 10 ? '0' + m : m) + ' ' + ampm;
-    return months[dt.getMonth()] + ' ' + dt.getDate() + ', ' + timeLabel;
+    var dp = getDatePartsInTz(dt);
+    return months[dp.month] + ' ' + dp.day + ', ' + formatTimeInTz(dt);
   }
 
   function toLocalYmd(d) {
@@ -4615,7 +4922,16 @@
     function doSave() {
       var val = input ? input.value.trim() : '';
       saveAssignmentNote(canonKey, val);
-      if (status) status.textContent = val ? 'Saved ✓' : 'Cleared';
+      if (status) {
+        status.textContent = val ? 'Saved ✓' : 'Cleared';
+        status.classList.remove('is-saved-pop');
+        void status.offsetWidth;
+        if (val) status.classList.add('is-saved-pop');
+      }
+      if (val) {
+        card.classList.add('is-saved-pulse');
+        setTimeout(function() { card.classList.remove('is-saved-pulse'); }, 650);
+      }
       if (clearBtn) clearBtn.style.display = val ? '' : 'none';
     }
 
@@ -4636,7 +4952,7 @@
     }
   }
 
-  function openQuickNoteModal(item, rowEl) {
+  function openQuickNoteModal(item, rowEl, opts) {
     var existing = document.getElementById('vibe-quick-note-backdrop');
     if (existing) existing.remove();
 
@@ -4644,6 +4960,21 @@
     var legacyKey = String((item && (item.key || item.id || item.href || item.title)) || '');
     if (!noteKey) return;
     var currentNote = getNoteForItem(item);
+    var prefixNote = (opts && opts.prefixNote) ? String(opts.prefixNote).trim() : '';
+    var prefillNote = currentNote;
+    var selectRangeEnd = 0;
+    if (prefixNote) {
+      if (!currentNote) {
+        prefillNote = prefixNote;
+        selectRangeEnd = prefillNote.length;
+      } else if (currentNote.toLowerCase().indexOf(prefixNote.toLowerCase()) !== 0) {
+        prefillNote = prefixNote + ' — ' + currentNote;
+        selectRangeEnd = prefixNote.length;
+      }
+    } else if (!currentNote && opts && opts.defaultNote) {
+      prefillNote = String(opts.defaultNote);
+      selectRangeEnd = prefillNote.length;
+    }
 
     var backdrop = document.createElement('div');
     backdrop.id = 'vibe-quick-note-backdrop';
@@ -4651,13 +4982,23 @@
     backdrop.innerHTML =
       '<div class="vibe-qs-box vibe-task-modal-box" role="dialog" aria-label="Assignment Note">' +
         '<div class="vibe-task-modal-header">' +
-          '<span class="vibe-task-modal-title">' + escapeHtml((item && item.title) || 'Assignment Note') + '</span>' +
-          '<button type="button" class="vibe-task-modal-close" id="vibe-note-close" title="Close">×</button>' +
+          '<div class="vibe-task-modal-header-left">' +
+            '<span class="vibe-task-modal-title">' + escapeHtml((item && item.title) || 'Assignment Note') + '</span>' +
+            (currentNote ? '<button type="button" class="vibe-trash-btn" id="vibe-note-clear" title="Delete note" aria-label="Delete note">' +
+              '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+                '<g class="vibe-trash-lid"><path d="M3 6h18"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></g>' +
+                '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>' +
+                '<line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line>' +
+              '</svg>' +
+            '</button>' : '') +
+          '</div>' +
+          '<button type="button" class="vibe-task-modal-close" id="vibe-note-close" title="Close" aria-label="Close">' +
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>' +
+          '</button>' +
         '</div>' +
         '<form id="vibe-note-form" class="vibe-task-modal-form" novalidate>' +
-          '<textarea id="vibe-note-textarea" class="vibe-note-textarea" placeholder="Add a quick note (Enter to save, Shift+Enter for new line)..." maxlength="500">' + escapeHtml(currentNote) + '</textarea>' +
+          '<textarea id="vibe-note-textarea" class="vibe-note-textarea" placeholder="Add a quick note (Enter to save, Shift+Enter for new line)..." maxlength="500">' + escapeHtml(prefillNote) + '</textarea>' +
           '<div class="vibe-task-modal-actions">' +
-            (currentNote ? '<button type="button" class="vibe-gpa-btn-secondary" id="vibe-note-clear">Clear</button>' : '') +
             '<button type="button" class="vibe-gpa-btn-secondary" id="vibe-note-cancel">Cancel</button>' +
             '<button type="submit" class="vibe-gpa-btn-primary">Save Note</button>' +
           '</div>' +
@@ -4665,8 +5006,33 @@
       '</div>';
     document.body.appendChild(backdrop);
 
+    // Anchor note popup right beside the task row instead of the center of the screen
+    if (rowEl && typeof rowEl.getBoundingClientRect === 'function') {
+      var anchorRect = rowEl.getBoundingClientRect();
+      var boxEl = backdrop.querySelector('.vibe-task-modal-box');
+      if (boxEl && anchorRect.width > 0 && anchorRect.height > 0) {
+        backdrop.classList.add('is-anchored');
+        var boxW = Math.min(320, window.innerWidth - 24);
+        var boxH = boxEl.offsetHeight || 195;
+        var left = anchorRect.left - boxW - 12;
+        if (left < 12) left = anchorRect.right + 12;
+        if (left + boxW > window.innerWidth - 12) {
+          left = Math.max(12, Math.min(window.innerWidth - boxW - 12, anchorRect.left));
+        }
+        var top = anchorRect.top - 8;
+        if (top + boxH > window.innerHeight - 12) {
+          top = Math.max(12, window.innerHeight - boxH - 12);
+        }
+        if (top < 12) top = 12;
+        boxEl.style.left = Math.round(left) + 'px';
+        boxEl.style.top = Math.round(top) + 'px';
+      }
+    }
+
     function closeNoteModal() {
-      if (backdrop.parentNode) backdrop.remove();
+      if (!backdrop.parentNode || backdrop.classList.contains('is-closing')) return;
+      backdrop.classList.add('is-closing');
+      setTimeout(function() { if (backdrop.parentNode) backdrop.remove(); }, 160);
     }
 
     function syncRowNoteState(savedText) {
@@ -4714,7 +5080,11 @@
     }
     if (ta) {
       ta.focus();
-      ta.setSelectionRange(ta.value.length, ta.value.length);
+      if (selectRangeEnd > 0) {
+        ta.setSelectionRange(0, selectRangeEnd);
+      } else {
+        ta.setSelectionRange(ta.value.length, ta.value.length);
+      }
       ta.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') {
           e.preventDefault();
@@ -4752,26 +5122,25 @@
     var viewYear = parseInt(selInitPts[0], 10);
     var viewMonth = parseInt(selInitPts[1], 10) - 1;
 
-    var initTime = (isEdit && editTask.time && /^\d{1,2}:\d{2}$/.test(editTask.time)) ? editTask.time : '23:59';
+    var initTime = (isEdit && editTask.time && /^\d{1,2}:\d{2}$/.test(editTask.time)) ? editTask.time : '12:00';
     var initTPts = initTime.split(':');
     var initH24 = parseInt(initTPts[0], 10);
     var initMin = parseInt(initTPts[1], 10);
     var initAmpm = initH24 >= 12 ? 'PM' : 'AM';
     var initH12 = initH24 % 12 || 12;
+    var initMinPad = initMin < 10 ? '0' + initMin : String(initMin);
 
-    var hourOpts = '';
-    for (var hi = 1; hi <= 12; hi++) {
-      hourOpts += '<option value="' + hi + '"' + (hi === initH12 ? ' selected' : '') + '>' + hi + '</option>';
-    }
-    var minVals = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 59];
-    if (minVals.indexOf(initMin) === -1) minVals.push(initMin);
-    minVals.sort(function(a, b) { return a - b; });
-    var minOpts = '';
-    for (var mi = 0; mi < minVals.length; mi++) {
-      var mv = minVals[mi];
-      var mPad = mv < 10 ? '0' + mv : String(mv);
-      minOpts += '<option value="' + mPad + '"' + (mv === initMin ? ' selected' : '') + '>' + mPad + '</option>';
-    }
+    // Build course options for categorizing custom tasks into classes
+    var courseOptsHtml = '<option value="">Personal</option>';
+    try {
+      var cNames = JSON.parse(localStorage.getItem('vibe_course_names_by_id') || '{}');
+      var initCid = (isEdit && editTask.courseId) ? String(editTask.courseId) : '';
+      Object.keys(cNames).forEach(function(cid) {
+        var label = String(cNames[cid] || '').trim();
+        if (!label || label.toUpperCase() === 'COURSE') return;
+        courseOptsHtml += '<option value="' + escapeHtml(cid) + '" data-name="' + escapeHtml(label) + '"' + (initCid === String(cid) ? ' selected' : '') + '>' + escapeHtml(label) + '</option>';
+      });
+    } catch (e) {}
 
     var backdrop = document.createElement('div');
     backdrop.id = 'vibe-custom-task-backdrop';
@@ -4779,51 +5148,85 @@
     backdrop.innerHTML =
       '<div class="vibe-qs-box vibe-task-modal-box" role="dialog" aria-label="' + (isEdit ? 'Edit Custom Task' : 'Add Custom Task') + '">' +
         '<div class="vibe-task-modal-header">' +
-          '<span class="vibe-task-modal-title">' + (isEdit ? 'Edit Custom Task' : 'Add Custom Task') + '</span>' +
-          '<button type="button" class="vibe-task-modal-close" id="vibe-task-modal-close" title="Close">×</button>' +
+          '<div class="vibe-task-modal-header-left">' +
+            '<span class="vibe-task-modal-title">' + (isEdit ? 'Edit Custom Task' : 'Add Custom Task') + '</span>' +
+            (isEdit ? '<button type="button" class="vibe-trash-btn" id="vibe-task-modal-delete" title="Delete task" aria-label="Delete task">' +
+              '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+                '<g class="vibe-trash-lid"><path d="M3 6h18"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></g>' +
+                '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>' +
+                '<line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line>' +
+              '</svg>' +
+            '</button>' : '') +
+          '</div>' +
+          '<button type="button" class="vibe-task-modal-close" id="vibe-task-modal-close" title="Close" aria-label="Close">' +
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>' +
+          '</button>' +
         '</div>' +
         '<form id="vibe-custom-task-form" class="vibe-task-modal-form" novalidate>' +
-          '<input type="text" id="vibe-custom-task-title" value="' + escapeHtml(isEdit ? editTask.title : '') + '" placeholder="Task title (e.g. STAT 285 Final)..." maxlength="80" autocomplete="off">' +
-          '<div class="vibe-task-form-error" id="vibe-task-form-error">Please enter a task title</div>' +
-          '<div class="vibe-cal-card">' +
-            '<div class="vibe-cal-top">' +
-              '<button type="button" class="vibe-cal-nav" id="vibe-cal-prev" aria-label="Previous month">‹</button>' +
-              '<span class="vibe-cal-month" id="vibe-cal-month-label"></span>' +
-              '<button type="button" class="vibe-cal-nav" id="vibe-cal-next" aria-label="Next month">›</button>' +
+          '<div class="vibe-task-modal-top-fields">' +
+            '<div>' +
+              '<input type="text" id="vibe-custom-task-title" value="' + escapeHtml(isEdit ? editTask.title : '') + '" placeholder="Task title (e.g. STAT 285 Final)..." maxlength="80" autocomplete="off">' +
+              '<div class="vibe-task-form-error" id="vibe-task-form-error">Please enter a task title</div>' +
             '</div>' +
-            '<div class="vibe-cal-quick-row">' +
-              '<button type="button" class="vibe-cal-chip" data-quick="today">Today</button>' +
-              '<button type="button" class="vibe-cal-chip" data-quick="tomorrow">Tomorrow</button>' +
-              '<span class="vibe-cal-picked" id="vibe-cal-picked-label"></span>' +
+            '<div class="vibe-course-pick-row">' +
+              '<label class="vibe-time-card-label" for="vibe-custom-task-course">Class</label>' +
+              '<select id="vibe-custom-task-course" class="vibe-course-pick-select">' + courseOptsHtml + '</select>' +
             '</div>' +
-            '<div class="vibe-cal-weekdays">' +
-              '<span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>' +
-            '</div>' +
-            '<div class="vibe-cal-grid" id="vibe-cal-grid"></div>' +
           '</div>' +
-          '<div class="vibe-time-card">' +
-            '<div class="vibe-time-card-top">' +
-              '<label class="vibe-time-card-label">Due time</label>' +
-              '<div class="vibe-time-presets">' +
-                '<button type="button" class="vibe-cal-chip" data-time="09:00">9 AM</button>' +
-                '<button type="button" class="vibe-cal-chip" data-time="17:00">5 PM</button>' +
-                '<button type="button" class="vibe-cal-chip" data-time="23:59">11:59 PM</button>' +
+          '<div class="vibe-task-modal-grid">' +
+            '<div class="vibe-cal-card">' +
+              '<div class="vibe-cal-top">' +
+                '<button type="button" class="vibe-cal-nav" id="vibe-cal-prev" aria-label="Previous month">' +
+                  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>' +
+                '</button>' +
+                '<span class="vibe-cal-month" id="vibe-cal-month-label"></span>' +
+                '<button type="button" class="vibe-cal-nav" id="vibe-cal-next" aria-label="Next month">' +
+                  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>' +
+                '</button>' +
               '</div>' +
+              '<div class="vibe-cal-quick-row">' +
+                '<button type="button" class="vibe-cal-chip" data-quick="today">Today</button>' +
+                '<button type="button" class="vibe-cal-chip" data-quick="tomorrow">Tomorrow</button>' +
+                '<span class="vibe-cal-picked" id="vibe-cal-picked-label"></span>' +
+              '</div>' +
+              '<div class="vibe-cal-weekdays">' +
+                '<span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>' +
+              '</div>' +
+              '<div class="vibe-cal-grid" id="vibe-cal-grid"></div>' +
             '</div>' +
-            '<div class="vibe-time-picker-row">' +
-              '<div class="vibe-time-dial">' +
-                '<select class="vibe-time-select" id="vibe-time-hour" aria-label="Hour">' + hourOpts + '</select>' +
-                '<span class="vibe-time-colon">:</span>' +
-                '<select class="vibe-time-select" id="vibe-time-min" aria-label="Minute">' + minOpts + '</select>' +
+            '<div class="vibe-time-card">' +
+              '<div class="vibe-time-card-top">' +
+                '<label class="vibe-time-card-label">Due time</label>' +
+                '<div class="vibe-time-presets">' +
+                  '<button type="button" class="vibe-cal-chip" data-time="09:00">9 AM</button>' +
+                  '<button type="button" class="vibe-cal-chip" data-time="12:00">12 PM</button>' +
+                  '<button type="button" class="vibe-cal-chip" data-time="17:00">5 PM</button>' +
+                  '<button type="button" class="vibe-cal-chip" data-time="23:59">11:59 PM</button>' +
+                '</div>' +
               '</div>' +
-              '<div class="vibe-ampm-seg" id="vibe-ampm-seg" role="group" aria-label="AM or PM">' +
-                '<button type="button" class="vibe-ampm-opt' + (initAmpm === 'AM' ? ' active' : '') + '" data-ampm="AM">AM</button>' +
-                '<button type="button" class="vibe-ampm-opt' + (initAmpm === 'PM' ? ' active' : '') + '" data-ampm="PM">PM</button>' +
+              '<div class="vibe-clock-layout">' +
+                '<div class="vibe-clock-face" id="vibe-clock-face" aria-label="Interactive clock">' +
+                  '<div class="vibe-clock-hand" id="vibe-clock-hand"></div>' +
+                  '<div class="vibe-clock-center"></div>' +
+                '</div>' +
+                '<div class="vibe-clock-side">' +
+                  '<div class="vibe-clock-controls-row">' +
+                    '<div class="vibe-time-type-row">' +
+                      '<input type="text" inputmode="numeric" maxlength="2" class="vibe-time-input is-mode-active" id="vibe-time-hour" value="' + initH12 + '" aria-label="Hour">' +
+                      '<span class="vibe-time-colon">:</span>' +
+                      '<input type="text" inputmode="numeric" maxlength="2" class="vibe-time-input" id="vibe-time-min" value="' + initMinPad + '" aria-label="Minute">' +
+                    '</div>' +
+                    '<div class="vibe-ampm-seg" id="vibe-ampm-seg" role="group" aria-label="AM or PM">' +
+                      '<button type="button" class="vibe-ampm-opt' + (initAmpm === 'AM' ? ' active' : '') + '" data-ampm="AM">AM</button>' +
+                      '<button type="button" class="vibe-ampm-opt' + (initAmpm === 'PM' ? ' active' : '') + '" data-ampm="PM">PM</button>' +
+                    '</div>' +
+                  '</div>' +
+                  '<div class="vibe-clock-mode-hint" id="vibe-clock-mode-hint">Drag dial or type hour</div>' +
+                '</div>' +
               '</div>' +
             '</div>' +
           '</div>' +
           '<div class="vibe-task-modal-actions">' +
-            (isEdit ? '<button type="button" class="vibe-gpa-btn-secondary" id="vibe-task-modal-delete" style="margin-right:auto;color:#f87171 !important;">Delete</button>' : '') +
             '<button type="button" class="vibe-gpa-btn-secondary" id="vibe-task-modal-cancel">Cancel</button>' +
             '<button type="submit" class="vibe-gpa-btn-primary">' + (isEdit ? 'Save' : 'Add Task') + '</button>' +
           '</div>' +
@@ -4832,7 +5235,9 @@
     document.body.appendChild(backdrop);
 
     function closeModal() {
-      if (backdrop.parentNode) backdrop.remove();
+      if (!backdrop.parentNode || backdrop.classList.contains('is-closing')) return;
+      backdrop.classList.add('is-closing');
+      setTimeout(function() { if (backdrop.parentNode) backdrop.remove(); }, 160);
     }
 
     backdrop.addEventListener('click', function(e) {
@@ -4848,7 +5253,13 @@
     var hourSel = backdrop.querySelector('#vibe-time-hour');
     var minSel = backdrop.querySelector('#vibe-time-min');
     var ampmSeg = backdrop.querySelector('#vibe-ampm-seg');
+    var clockFace = backdrop.querySelector('#vibe-clock-face');
+    var clockHand = backdrop.querySelector('#vibe-clock-hand');
+    var clockHint = backdrop.querySelector('#vibe-clock-mode-hint');
     var currentAmpm = initAmpm;
+    var clockHour = initH12;
+    var clockMin = initMin;
+    var clockMode = 'hour'; // 'hour' or 'minute'
     var monthLabel = backdrop.querySelector('#vibe-cal-month-label');
     var pickedLabel = backdrop.querySelector('#vibe-cal-picked-label');
     var calGrid = backdrop.querySelector('#vibe-cal-grid');
@@ -4864,9 +5275,36 @@
       }
     }
 
+    function renderClockDial() {
+      if (!clockFace || !clockHand) return;
+      clockFace.querySelectorAll('.vibe-clock-num').forEach(function(n) { n.remove(); });
+      var radius = 50;
+      var cx = 66;
+      var cy = 66;
+      for (var i = 0; i < 12; i++) {
+        var val = clockMode === 'hour' ? (i === 0 ? 12 : i) : (i * 5);
+        var label = clockMode === 'hour' ? String(val) : (val < 10 ? '0' + val : String(val));
+        var angleRad = (i * 30 - 90) * Math.PI / 180;
+        var numEl = document.createElement('span');
+        numEl.className = 'vibe-clock-num';
+        var isActive = clockMode === 'hour' ? (val === clockHour) : (Math.abs(clockMin - val) <= 2 || (val === 0 && clockMin >= 58));
+        if (isActive) numEl.classList.add('is-active');
+        numEl.textContent = label;
+        numEl.style.left = (cx + radius * Math.cos(angleRad)).toFixed(1) + 'px';
+        numEl.style.top = (cy + radius * Math.sin(angleRad)).toFixed(1) + 'px';
+        clockFace.appendChild(numEl);
+      }
+      var deg = clockMode === 'hour' ? ((clockHour % 12) * 30) : (clockMin * 6);
+      clockHand.style.transform = 'rotate(' + deg + 'deg)';
+      if (hourSel) hourSel.classList.toggle('is-mode-active', clockMode === 'hour');
+      if (minSel) minSel.classList.toggle('is-mode-active', clockMode === 'minute');
+      if (clockHint) clockHint.textContent = clockMode === 'hour' ? 'Drag dial or type hour' : 'Drag dial or type minute';
+    }
+
     function getTime24() {
-      var h12 = hourSel ? parseInt(hourSel.value, 10) : 11;
-      var mm = minSel ? minSel.value : '59';
+      var h12 = Math.max(1, Math.min(12, parseInt(hourSel ? hourSel.value : clockHour, 10) || clockHour || 12));
+      var mmNum = Math.max(0, Math.min(59, parseInt(minSel ? minSel.value : clockMin, 10) || 0));
+      var mm = mmNum < 10 ? '0' + mmNum : String(mmNum);
       var isPm = currentAmpm === 'PM';
       var h24 = isPm ? (h12 === 12 ? 12 : h12 + 12) : (h12 === 12 ? 0 : h12);
       return (h24 < 10 ? '0' + h24 : String(h24)) + ':' + mm;
@@ -4880,15 +5318,65 @@
     }
 
     function setTime24(t24) {
-      var pts = String(t24 || '23:59').split(':');
+      var pts = String(t24 || '12:00').split(':');
       var h24 = parseInt(pts[0], 10);
-      var mPad = pts[1] || '59';
+      var mNum = parseInt(pts[1] || '0', 10);
+      if (isNaN(h24)) h24 = 12;
+      if (isNaN(mNum)) mNum = 0;
       var ampm = h24 >= 12 ? 'PM' : 'AM';
-      var h12 = h24 % 12 || 12;
-      if (hourSel) hourSel.value = String(h12);
-      if (minSel) minSel.value = mPad;
+      clockHour = h24 % 12 || 12;
+      clockMin = Math.max(0, Math.min(59, mNum));
+      clockMode = 'hour';
+      if (hourSel) hourSel.value = String(clockHour);
+      if (minSel) minSel.value = clockMin < 10 ? '0' + clockMin : String(clockMin);
       setAmpm(ampm);
       syncTimeChips();
+      renderClockDial();
+    }
+
+    function updateFromClockPointer(clientX, clientY) {
+      if (!clockFace) return;
+      var rect = clockFace.getBoundingClientRect();
+      var dx = clientX - (rect.left + rect.width / 2);
+      var dy = clientY - (rect.top + rect.height / 2);
+      var deg = (Math.atan2(dy, dx) * 180 / Math.PI) + 90;
+      if (deg < 0) deg += 360;
+      if (clockMode === 'hour') {
+        var h = Math.round(deg / 30) % 12;
+        clockHour = h === 0 ? 12 : h;
+        if (hourSel) hourSel.value = String(clockHour);
+      } else {
+        var m = Math.round(deg / 6) % 60;
+        clockMin = m;
+        if (minSel) minSel.value = m < 10 ? '0' + m : String(m);
+      }
+      syncTimeChips();
+      renderClockDial();
+    }
+
+    if (clockFace) {
+      var draggingClock = false;
+      clockFace.addEventListener('pointerdown', function(e) {
+        draggingClock = true;
+        try { clockFace.setPointerCapture(e.pointerId); } catch (err) {}
+        updateFromClockPointer(e.clientX, e.clientY);
+      });
+      clockFace.addEventListener('pointermove', function(e) {
+        if (!draggingClock) return;
+        updateFromClockPointer(e.clientX, e.clientY);
+      });
+      clockFace.addEventListener('pointerup', function(e) {
+        if (!draggingClock) return;
+        draggingClock = false;
+        if (clockMode === 'hour') {
+          setTimeout(function() {
+            if (clockMode === 'hour') {
+              clockMode = 'minute';
+              renderClockDial();
+            }
+          }, 300);
+        }
+      });
     }
 
     var MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -4923,7 +5411,7 @@
         html += '<button type="button" class="' + cls + '" data-ymd="' + ymd + '">' + d + '</button>';
       }
       var totalCells = firstDow + daysInMonth;
-      var trailing = (7 - (totalCells % 7)) % 7;
+      var trailing = 42 - totalCells;
       for (var n = 1; n <= trailing; n++) {
         var nextD = new Date(viewYear, viewMonth + 1, n);
         var nYmd = toLocalYmd(nextD);
@@ -4978,8 +5466,48 @@
         setTime24(btn.getAttribute('data-time'));
       });
     });
-    if (hourSel) hourSel.addEventListener('change', syncTimeChips);
-    if (minSel) minSel.addEventListener('change', syncTimeChips);
+    if (hourSel) {
+      hourSel.addEventListener('focus', function() { clockMode = 'hour'; hourSel.select(); renderClockDial(); });
+      hourSel.addEventListener('input', function() {
+        var digits = hourSel.value.replace(/\D/g, '').slice(0, 2);
+        hourSel.value = digits;
+        var n = parseInt(digits, 10);
+        if (!isNaN(n) && n >= 1 && n <= 12) {
+          clockHour = n;
+          syncTimeChips();
+          renderClockDial();
+        }
+      });
+      hourSel.addEventListener('blur', function() {
+        var n = parseInt(hourSel.value, 10);
+        if (isNaN(n) || n < 1 || n > 12) n = clockHour || 12;
+        clockHour = n;
+        hourSel.value = String(n);
+        syncTimeChips();
+        renderClockDial();
+      });
+    }
+    if (minSel) {
+      minSel.addEventListener('focus', function() { clockMode = 'minute'; minSel.select(); renderClockDial(); });
+      minSel.addEventListener('input', function() {
+        var digits = minSel.value.replace(/\D/g, '').slice(0, 2);
+        minSel.value = digits;
+        var n = parseInt(digits, 10);
+        if (!isNaN(n) && n >= 0 && n <= 59) {
+          clockMin = n;
+          syncTimeChips();
+          renderClockDial();
+        }
+      });
+      minSel.addEventListener('blur', function() {
+        var n = parseInt(minSel.value, 10);
+        if (isNaN(n) || n < 0 || n > 59) n = clockMin || 0;
+        clockMin = n;
+        minSel.value = n < 10 ? '0' + n : String(n);
+        syncTimeChips();
+        renderClockDial();
+      });
+    }
     if (ampmSeg) {
       ampmSeg.addEventListener('click', function(e) {
         var opt = e.target.closest('.vibe-ampm-opt');
@@ -4990,6 +5518,7 @@
     }
 
     syncTimeChips();
+    renderClockDial();
     renderCalendar();
 
     function refreshAndSync() {
@@ -5035,17 +5564,24 @@
         if (!titleVal) {
           if (titleErr) titleErr.classList.add('visible');
           if (titleInp) {
-            titleInp.classList.add('vibe-task-input-invalid');
+            titleInp.classList.remove('vibe-input-shake');
+            void titleInp.offsetWidth;
+            titleInp.classList.add('vibe-task-input-invalid', 'vibe-input-shake');
             titleInp.focus();
           }
           return;
         }
         var timeVal = getTime24();
+        var courseSel = backdrop.querySelector('#vibe-custom-task-course');
+        var pickedCid = courseSel ? (courseSel.value || null) : null;
+        var pickedCourse = (courseSel && courseSel.selectedIndex >= 0 && pickedCid)
+          ? (courseSel.options[courseSel.selectedIndex].getAttribute('data-name') || courseSel.options[courseSel.selectedIndex].textContent || 'Personal')
+          : 'Personal';
         var tasks = getCustomTasks();
         if (isEdit) {
           tasks = tasks.map(function(t) {
             if (t && t.key === editTask.key) {
-              return { key: t.key, title: titleVal, date: selectedYmd, time: timeVal };
+              return { key: t.key, title: titleVal, date: selectedYmd, time: timeVal, course: pickedCourse, courseId: pickedCid };
             }
             return t;
           });
@@ -5054,7 +5590,9 @@
             key: 'custom_task_' + Date.now(),
             title: titleVal,
             date: selectedYmd,
-            time: timeVal
+            time: timeVal,
+            course: pickedCourse,
+            courseId: pickedCid
           });
         }
         saveCustomTasks(tasks);
@@ -5107,7 +5645,9 @@
               '<button id="vibe-todo-add-btn" class="vibe-feed-cal-link vibe-todo-add-btn" type="button" title="Add custom task" aria-label="Add custom task">' +
                 '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>' +
               '</button>' +
-              '<button id="vibe-todo-restore-btn" class="vibe-feed-action-btn" type="button" title="Restore all dismissed tasks">↻ Restore</button>' +
+              '<button id="vibe-todo-restore-btn" class="vibe-feed-cal-link" type="button" title="Restore all manually completed tasks" aria-label="Restore all manually completed tasks">' +
+                '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path></svg>' +
+              '</button>' +
               '<a class="vibe-feed-cal-link" href="/calendar" title="View Full Calendar">' +
                 '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>' +
               '</a>' +
@@ -5159,7 +5699,9 @@
           btn.classList.add('active');
           btn.setAttribute('aria-selected', 'true');
           updateTabIndicator(btn);
-          if (btn.getAttribute('data-target') === 'graded') {
+          var goingCompleted = btn.getAttribute('data-target') === 'graded';
+          var wasCompleted = duoContainer.classList.contains('show-completed');
+          if (goingCompleted) {
             duoContainer.classList.add('show-completed');
             if (typeof flushPendingCompletedAnimations === 'function') {
               requestAnimationFrame(flushPendingCompletedAnimations);
@@ -5167,15 +5709,32 @@
           } else {
             duoContainer.classList.remove('show-completed');
           }
+          if (goingCompleted !== wasCompleted && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+            var incomingPanel = duoContainer.querySelector(goingCompleted ? '#vibe-graded-widget' : '#vibe-todo-widget');
+            if (incomingPanel && typeof incomingPanel.animate === 'function') {
+              var slideFrom = goingCompleted ? '18px' : '-18px';
+              incomingPanel.animate([
+                { opacity: 0.45, transform: 'translate3d(' + slideFrom + ', 0, 0)' },
+                { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+              ], {
+                duration: 240,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+              });
+            }
+          }
         });
       }
 
-      // Wire restore button on Tasks header
+      // Wire restore button (restores manually checked-off tasks back to Tasks with fly-back animation)
       var todoRestoreBtn = duoContainer.querySelector('#vibe-todo-restore-btn');
       if (todoRestoreBtn) {
         todoRestoreBtn.addEventListener('click', function(e) {
           e.preventDefault();
           e.stopPropagation();
+          var gList = duoContainer.querySelector('#vibe-graded-card-list');
+          var tList = duoContainer.querySelector('#vibe-todo-card-list');
+          if (gList) gList.removeAttribute('data-vibe-sig');
+          if (tList) tList.removeAttribute('data-vibe-sig');
           restoreAllDismissedItems(presetId);
         });
       }
@@ -5194,8 +5753,7 @@
     var upList = duoContainer.querySelector('#vibe-todo-card-list');
     var gradList = duoContainer.querySelector('#vibe-graded-card-list');
 
-    safeStorageGet(['course_nicknames'], function(res) {
-      var nicknames = (res && res.course_nicknames) || {};
+    function applyListsWithNicknames(nicknames) {
       var upSig = buildItemsRenderSig(upcomingItems, presetId, nicknames);
       var gradSig = buildItemsRenderSig(gradedItems, presetId, nicknames);
 
@@ -5207,7 +5765,24 @@
         gradList.setAttribute('data-vibe-sig', gradSig);
         populateGradedCards(gradList, gradedItems, presetId, nicknames);
       }
-    });
+    }
+
+    if (cachedNicknames !== null) {
+      // Synchronous render when nicknames are already cached (prevents async race on undo/restore flights!)
+      applyListsWithNicknames(cachedNicknames);
+      safeStorageGet(['course_nicknames'], function(res) {
+        var fresh = (res && res.course_nicknames) || {};
+        if (JSON.stringify(fresh) !== JSON.stringify(cachedNicknames)) {
+          cachedNicknames = fresh;
+          applyListsWithNicknames(fresh);
+        }
+      });
+    } else {
+      safeStorageGet(['course_nicknames'], function(res) {
+        cachedNicknames = (res && res.course_nicknames) || {};
+        applyListsWithNicknames(cachedNicknames);
+      });
+    }
   }
 
   // Revamped Minimalist Graded Cards (Clean, Tabular & High-Contrast)
@@ -5226,11 +5801,60 @@
     }
 
     var dismissedGraded = getDismissedGraded();
+    var reopenedNow = getReopenedCompletedTasks();
+    var reopenedKeys = {};
+    var reopenedEnts = {};
+    var reopenedNorms = {};
+    for (var rk = 0; rk < reopenedNow.length; rk++) {
+      var rIt = reopenedNow[rk];
+      if (!rIt) continue;
+      if (rIt.key) reopenedKeys[rIt.key] = true;
+      var rE = getEntityIdentifier(rIt.href);
+      if (rE) reopenedEnts[rE] = true;
+      var rN = normalizeTextKey(rIt.title);
+      if (rN) reopenedNorms[rN] = true;
+    }
+    var seenGradedKeys = {};
+    var seenGradedEnts = {};
+    var seenGradedNorms = {};
     filteredItems = filteredItems.filter(function(item) {
+      if (!item) return false;
       var k = item.key || ('graded_' + (item.id || (item.title + '_' + (item.courseId || item.course || '') + '_' + (item.score !== null ? item.score : '') + '_' + (item.grade || ''))));
       item.key = k;
-      return !dismissedGraded[k];
+      if (dismissedGraded[k] || reopenedKeys[k] || seenGradedKeys[k]) return false;
+      var eId = getEntityIdentifier(item.href);
+      if (eId && (reopenedEnts[eId] || seenGradedEnts[eId])) return false;
+      var nT = normalizeTextKey(item.title);
+      if (nT && (reopenedNorms[nT] || seenGradedNorms[nT])) return false;
+      seenGradedKeys[k] = true;
+      if (eId) seenGradedEnts[eId] = true;
+      if (nT) seenGradedNorms[nT] = true;
+      return true;
     });
+
+    // Also include manually checked-off items (deduplicated) so single-item undos never drop other manual items
+    var manualMapNow = getManuallyCompletedTasks() || {};
+    for (var mmKey in manualMapNow) {
+      if (!manualMapNow.hasOwnProperty(mmKey) || !manualMapNow[mmKey]) continue;
+      var mm = Object.assign({}, manualMapNow[mmKey]);
+      mm.key = mm.key || mmKey;
+      if (activeCid) {
+        var mmMatch = (mm.courseId && String(mm.courseId) === String(activeCid)) || (mm.href && mm.href.indexOf('/courses/' + activeCid) !== -1);
+        if (!mmMatch) continue;
+      }
+      var mmEnt = getEntityIdentifier(mm.href);
+      var mmNorm = normalizeTextKey(mm.title);
+      if (seenGradedKeys[mm.key] || reopenedKeys[mm.key]) continue;
+      if (mmEnt && (seenGradedEnts[mmEnt] || reopenedEnts[mmEnt])) continue;
+      if (mmNorm && (seenGradedNorms[mmNorm] || reopenedNorms[mmNorm])) continue;
+      seenGradedKeys[mm.key] = true;
+      if (mmEnt) seenGradedEnts[mmEnt] = true;
+      if (mmNorm) seenGradedNorms[mmNorm] = true;
+      mm.isCompleted = true;
+      if (mm.dateObj) mm.dateObj = parseItemDate(mm.dateObj);
+      if (mm.dueDateObj) mm.dueDateObj = parseItemDate(mm.dueDateObj);
+      filteredItems.unshift(mm);
+    }
 
     var counter = document.getElementById('vibe-graded-counter');
     if (counter) {
@@ -5272,7 +5896,6 @@
         (function(item, idx) {
           var row = document.createElement('div');
           row.className = 'vibe-minimal-row vibe-graded-card';
-          row.style.animationDelay = (cardIndex * 0.03) + 's';
           row.setAttribute('data-key', item.key);
           cardIndex++;
 
@@ -5366,8 +5989,9 @@
           var gradedNoteText = getNoteForItem(item);
           var gradedHasNote = !!gradedNoteText;
           row.innerHTML =
-            '<button class="vibe-minimal-check checked' + (isManualDone ? ' vibe-check-manual' : '') + '" type="button" style="cursor:' + (isManualDone ? 'pointer' : 'default') + ';" title="' + (isManualDone ? 'Manually completed (click to move back to Tasks)' : 'Submitted / Graded') + '" aria-label="' + (isManualDone ? 'Move back to Tasks' : 'Completed') + '">' +
-              '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' +
+            '<button class="vibe-minimal-check checked' + (isManualDone ? ' vibe-check-manual' : '') + '" type="button" title="Move back to Tasks" aria-label="Move back to Tasks">' +
+              '<svg class="vibe-check-icon-done" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' +
+              '<svg class="vibe-check-icon-undo" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>' +
             '</button>' +
             '<div class="vibe-minimal-body" style="min-width: 0 !important; flex: 1 1 0 !important; overflow: hidden !important;">' +
               '<span class="vibe-minimal-title" title="' + escapeHtml(cleanTitle) + '" style="white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; display: block !important;">' + escapeHtml(cleanTitle) + '</span>' +
@@ -5394,35 +6018,53 @@
             });
           }
 
-          if (isManualDone) {
-            var manualCheckBtn = row.querySelector('.vibe-minimal-check.vibe-check-manual');
-            if (manualCheckBtn) {
-              manualCheckBtn.addEventListener('click', function(e) {
-                e.preventDefault();
-                e.stopPropagation();
-                var srcRect = row.getBoundingClientRect();
-                pendingRestoreFlights[item.key] = { rect: srcRect, html: row.innerHTML, delay: 0 };
-                row.classList.add('vibe-row-completed', 'vibe-row-completing');
-                requestAnimationFrame(function() { row.classList.add('is-collapsing'); });
-                removeManuallyCompletedTask(item.key);
+          var moveBackBtn = row.querySelector('.vibe-minimal-check.checked');
+          if (moveBackBtn) {
+            moveBackBtn.addEventListener('click', function(e) {
+              e.preventDefault();
+              e.stopPropagation();
+              if (row.dataset.vibeBusy === '1') return;
+              row.dataset.vibeBusy = '1';
+              var srcRect = row.getBoundingClientRect();
+              var flightInfo = { rect: srcRect, html: row.innerHTML, delay: 0 };
+              pendingRestoreFlights[item.key] = flightInfo;
+              var nTitle = normalizeTextKey(item.title);
+              if (nTitle) pendingRestoreFlights['title:' + nTitle] = flightInfo;
+              scheduleClearPendingFlights();
+              if (isManualDone) {
+                removeManuallyCompletedTask(item.key, item.title);
                 unDismissTask(item.key);
-                cachedPlannerItems = null;
-                lastPlannerFetchTime = 0;
-                cachedGradedItems = null;
-                lastGradedFetchTime = 0;
-                setTimeout(function() {
-                  var sec = row.closest('.vibe-minimal-day-section');
-                  if (row.parentNode) row.parentNode.removeChild(row);
-                  if (sec) {
-                    var rem = sec.querySelectorAll('.vibe-minimal-row:not(.vibe-row-completed)').length;
-                    if (rem === 0 && sec.parentNode) sec.parentNode.removeChild(sec);
-                    else refreshSectionCount(sec);
+              } else {
+                unDismissTask(item.key);
+                addReopenedCompletedTask(item);
+              }
+              var duoEl = document.getElementById('vibe-side-duo');
+              if (duoEl) {
+                var nextGraded = Array.isArray(cachedGradedItems) ? cachedGradedItems : [];
+                var nextPlanner = Array.isArray(cachedPlannerItems) ? cachedPlannerItems.slice() : [];
+                if (!item.isCustomTask) {
+                  var existsAlready = nextPlanner.some(function(p) { return p && (p.key === item.key || (nTitle && normalizeTextKey(p.title) === nTitle)); });
+                  if (!existsAlready) {
+                    nextPlanner.push(Object.assign({}, item, { isCompleted: false, isGraded: false }));
                   }
-                  updateGradedWidgetCount();
-                  initTodoReformatter(presetId || DEFAULT_PRESET_ID);
-                }, 220);
-              });
-            }
+                }
+                cachedPlannerItems = nextPlanner;
+                var glEl = duoEl.querySelector('#vibe-graded-card-list');
+                var tlEl = duoEl.querySelector('#vibe-todo-card-list');
+                if (glEl) glEl.removeAttribute('data-vibe-sig');
+                if (tlEl) tlEl.removeAttribute('data-vibe-sig');
+                var domNow = harvestNativeTodoAndEvents();
+                var mergedNow = mergeUpcomingItems(nextPlanner, domNow, nextGraded);
+                renderReformattedWidget(duoEl, mergedNow, nextGraded, presetId || DEFAULT_PRESET_ID);
+                persistSidebarCache(nextPlanner, nextGraded);
+                if (!isManualDone) {
+                  setTimeout(function() {
+                    var landedRow = document.querySelector('#vibe-todo-widget .vibe-minimal-row[data-key="' + CSS.escape(String(item.key || '')) + '"]');
+                    openQuickNoteModal(item, landedRow || null, { prefixNote: 'Finish up' });
+                  }, 420);
+                }
+              }
+            });
           }
 
           function handleGradedRowNav(e) {
@@ -5559,11 +6201,22 @@
     var emptyEl = gradList.querySelector('.vibe-todo-empty');
     if (emptyEl) emptyEl.remove();
 
-    var listEl = gradList.querySelector('.vibe-minimal-list');
-    if (!listEl) {
-      listEl = document.createElement('div');
-      listEl.className = 'vibe-minimal-list';
-      gradList.appendChild(listEl);
+    // Remove any existing row in Completed with the same key or normalized title so zero duplicates ever appear
+    var insertNormT = normalizeTextKey(item.title || '');
+    var existingGradRows = gradList.querySelectorAll('.vibe-minimal-row');
+    for (var eg = 0; eg < existingGradRows.length; eg++) {
+      var er = existingGradRows[eg];
+      var ek = er.getAttribute('data-key') || '';
+      var et = normalizeTextKey((er.querySelector('.vibe-minimal-title') || {}).textContent || '');
+      if ((item.key && ek === item.key) || (insertNormT && et === insertNormT)) {
+        var eSec = er.closest('.vibe-minimal-day-section');
+        if (er.parentNode) er.parentNode.removeChild(er);
+        if (eSec) {
+          var leftCnt = eSec.querySelectorAll('.vibe-minimal-row').length;
+          if (leftCnt === 0 && eSec.parentNode) eSec.parentNode.removeChild(eSec);
+          else refreshSectionCount(eSec);
+        }
+      }
     }
 
     var row = document.createElement('div');
@@ -5576,10 +6229,13 @@
 
     var courseDisplay = formatCourseCodeDisplay(item.course, item.href, item.courseId, nicknames);
     var cleanTitle = sanitizeTitle(item.title || 'Completed Task');
+    var newlyNoteText = getNoteForItem(item);
+    var newlyHasNote = !!newlyNoteText;
 
     row.innerHTML =
-      '<button class="vibe-minimal-check checked vibe-check-manual" type="button" title="Manually completed (click to move back to Tasks)" aria-label="Move back to Tasks">' +
-        '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' +
+      '<button class="vibe-minimal-check checked vibe-check-manual" type="button" title="Move back to Tasks" aria-label="Move back to Tasks">' +
+        '<svg class="vibe-check-icon-done" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' +
+        '<svg class="vibe-check-icon-undo" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>' +
       '</button>' +
       '<div class="vibe-minimal-body">' +
         '<span class="vibe-minimal-title" title="' + escapeHtml(cleanTitle) + '">' + escapeHtml(cleanTitle) + '</span>' +
@@ -5588,13 +6244,32 @@
           '<span class="vibe-minimal-sep">·</span>' +
           '<span class="vibe-minimal-time">Today</span>' +
         '</div>' +
+        (newlyHasNote ? '<div class="vibe-note-preview" title="' + escapeHtml(newlyNoteText) + '">' + escapeHtml(newlyNoteText) + '</div>' : '') +
       '</div>' +
-      '<div class="vibe-minimal-actions" style="opacity: 1; display: inline-flex !important; align-items: center !important; justify-content: flex-end !important; width: auto !important; margin-left: auto !important; margin-right: 0 !important; flex-shrink: 0 !important;">' +
-        '<span class="vibe-minimal-score-tag score-good" style="width: 72px !important; min-width: 72px !important; max-width: 72px !important; text-align: center !important; justify-content: center !important; box-sizing: border-box !important; flex-shrink: 0 !important; margin-left: auto !important; margin-right: 0 !important;">Complete</span>' +
+      '<div class="vibe-minimal-actions" style="opacity: 1; display: inline-flex !important; align-items: center !important; justify-content: flex-end !important; width: auto !important; gap: 5px !important; margin-left: auto !important; margin-right: 0 !important; flex-shrink: 0 !important;">' +
+        '<button class="vibe-note-btn' + (newlyHasNote ? ' has-note' : '') + '" type="button" title="' + escapeHtml(newlyHasNote ? ('Note: ' + newlyNoteText) : 'Add note (or Shift+Click)') + '" aria-label="Assignment note">' +
+          '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>' +
+        '</button>' +
+        '<span class="vibe-minimal-score-tag score-good" style="width: 72px !important; min-width: 72px !important; max-width: 72px !important; text-align: center !important; justify-content: center !important; box-sizing: border-box !important; flex-shrink: 0 !important; margin-left: 0 !important; margin-right: 0 !important;">Complete</span>' +
       '</div>';
 
+    var newlyNoteBtn = row.querySelector('.vibe-note-btn');
+    if (newlyNoteBtn) {
+      newlyNoteBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        openQuickNoteModal(item, row);
+      });
+    }
+
     row.addEventListener('click', function(e) {
-      if (e.target.closest('.vibe-minimal-check')) return;
+      if (e.target.closest('.vibe-minimal-check') || e.target.closest('.vibe-note-btn')) return;
+      if (e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        openQuickNoteModal(item, row);
+        return;
+      }
       if (item.href && item.href !== '#') {
         openLinkSmart(item.href, e);
       }
@@ -5605,27 +6280,36 @@
       uncompleteBtn.addEventListener('click', function(e) {
         e.preventDefault();
         e.stopPropagation();
+        if (row.dataset.vibeBusy === '1') return;
+        row.dataset.vibeBusy = '1';
         var srcRect = row.getBoundingClientRect();
-        pendingRestoreFlights[item.key] = { rect: srcRect, html: row.innerHTML, delay: 0 };
-        row.classList.add('vibe-row-completed', 'vibe-row-completing');
-        requestAnimationFrame(function() { row.classList.add('is-collapsing'); });
-        removeManuallyCompletedTask(item.key);
+        var flightInfo = { rect: srcRect, html: row.innerHTML, delay: 0 };
+        pendingRestoreFlights[item.key] = flightInfo;
+        var nTitle = normalizeTextKey(item.title);
+        if (nTitle) pendingRestoreFlights['title:' + nTitle] = flightInfo;
+        scheduleClearPendingFlights();
+        removeManuallyCompletedTask(item.key, item.title);
         unDismissTask(item.key);
-        cachedPlannerItems = null;
-        lastPlannerFetchTime = 0;
-        cachedGradedItems = null;
-        lastGradedFetchTime = 0;
-        setTimeout(function() {
-          var sec = row.closest('.vibe-minimal-day-section');
-          if (row.parentNode) row.parentNode.removeChild(row);
-          if (sec) {
-            var rem = sec.querySelectorAll('.vibe-minimal-row:not(.vibe-row-completed)').length;
-            if (rem === 0 && sec.parentNode) sec.parentNode.removeChild(sec);
-            else refreshSectionCount(sec);
+        var duoEl = document.getElementById('vibe-side-duo');
+        if (duoEl) {
+          var nextGraded = Array.isArray(cachedGradedItems) ? cachedGradedItems : [];
+          var nextPlanner = Array.isArray(cachedPlannerItems) ? cachedPlannerItems.slice() : [];
+          if (!item.isCustomTask) {
+            var existsAlready = nextPlanner.some(function(p) { return p && (p.key === item.key || (nTitle && normalizeTextKey(p.title) === nTitle)); });
+            if (!existsAlready) {
+              nextPlanner.push(Object.assign({}, item, { isCompleted: false, isGraded: false }));
+            }
           }
-          updateGradedWidgetCount();
-          initTodoReformatter(presetId || DEFAULT_PRESET_ID);
-        }, 220);
+          cachedPlannerItems = nextPlanner;
+          var domNow = harvestNativeTodoAndEvents();
+          var mergedNow = mergeUpcomingItems(nextPlanner, domNow, nextGraded);
+          var glEl2 = duoEl.querySelector('#vibe-graded-card-list');
+          var tlEl2 = duoEl.querySelector('#vibe-todo-card-list');
+          if (glEl2) glEl2.removeAttribute('data-vibe-sig');
+          if (tlEl2) tlEl2.removeAttribute('data-vibe-sig');
+          renderReformattedWidget(duoEl, mergedNow, nextGraded, presetId || DEFAULT_PRESET_ID);
+          persistSidebarCache(nextPlanner, nextGraded);
+        }
       });
     }
 
@@ -5744,6 +6428,25 @@
             timeUrgencyClass = 'is-soon';
           }
 
+          var isCustomItem = !!(item.isCustomTask || (item.key && String(item.key).indexOf('custom_task_') === 0));
+          var openCustomTaskEditor = function() {
+            var duoEl = document.getElementById('vibe-side-duo');
+            var savedList = getCustomTasks();
+            var savedRec = null;
+            for (var sc = 0; sc < savedList.length; sc++) {
+              if (savedList[sc] && savedList[sc].key === item.key) {
+                savedRec = savedList[sc];
+                break;
+              }
+            }
+            openCustomTaskModal(duoEl, presetId, {
+              key: item.key,
+              title: (savedRec && savedRec.title) || item.title,
+              date: (savedRec && savedRec.date) || item.customDate || '',
+              time: (savedRec && savedRec.time) || item.customTime || '12:00',
+              courseId: (savedRec && savedRec.courseId) || item.courseId || ''
+            });
+          };
           var todoNoteText = getNoteForItem(item);
           var todoHasNote = !!todoNoteText;
           row.innerHTML =
@@ -5763,13 +6466,11 @@
               '<button class="vibe-note-btn' + (todoHasNote ? ' has-note' : '') + '" type="button" title="' + escapeHtml(todoHasNote ? ('Note: ' + todoNoteText) : 'Add note (or Shift+Click)') + '" aria-label="Assignment note">' +
                 '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>' +
               '</button>' +
-              (item.isCustomTask
+              (isCustomItem
                 ? '<button class="vibe-minimal-edit" type="button" title="Edit / Delete task" aria-label="Edit task">' +
                     '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>' +
                   '</button>'
-                : '<button class="vibe-minimal-dismiss" type="button" title="Dismiss task" aria-label="Dismiss task">' +
-                    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>' +
-                  '</button>') +
+                : '') +
             '</div>';
 
           var editBtn = row.querySelector('.vibe-minimal-edit');
@@ -5777,13 +6478,7 @@
             editBtn.addEventListener('click', function(e) {
               e.preventDefault();
               e.stopPropagation();
-              var duoEl = document.getElementById('vibe-side-duo');
-              openCustomTaskModal(duoEl, presetId, {
-                key: item.key,
-                title: item.title,
-                date: item.customDate || '',
-                time: item.customTime || '23:59'
-              });
+              openCustomTaskEditor();
             });
           }
 
@@ -5804,6 +6499,12 @@
               openQuickNoteModal(item, row);
               return;
             }
+            if (isCustomItem && (!item.href || item.href === '#')) {
+              e.preventDefault();
+              e.stopPropagation();
+              openCustomTaskEditor();
+              return;
+            }
             openLinkSmart(item.href, e);
           }
           row.addEventListener('click', handleTodoRowNav);
@@ -5814,12 +6515,36 @@
             checkBtn.addEventListener('click', function(e) {
               e.preventDefault();
               e.stopPropagation();
+              if (row.dataset.vibeBusy === '1') return;
+              row.dataset.vibeBusy = '1';
               var fromRect = row.getBoundingClientRect();
               var ghostHtml = row.innerHTML;
               checkBtn.classList.add('checked');
               row.classList.add('vibe-row-completed', 'vibe-row-completing');
               requestAnimationFrame(function() { row.classList.add('is-collapsing'); });
-              saveManuallyCompletedTask(item);
+              removeReopenedCompletedTask(item.key, item.title, item.href);
+              // Remove from cachedPlannerItems immediately so subsequent re-renders never duplicate it
+              var cNorm = normalizeTextKey(item.title);
+              if (Array.isArray(cachedPlannerItems)) {
+                cachedPlannerItems = cachedPlannerItems.filter(function(p) {
+                  if (!p) return false;
+                  if (item.key && p.key === item.key) return false;
+                  if (cNorm && normalizeTextKey(p.title) === cNorm) return false;
+                  return true;
+                });
+              }
+              // Only save into manual completed if this item is NOT already a real Canvas graded/submitted item
+              var isCanvasGradedOrig = !!(item.isReopened || (Array.isArray(cachedGradedItems) && cachedGradedItems.some(function(g) {
+                if (!g || g.isCompleted) return false;
+                if (item.key && g.key === item.key) return true;
+                var gEnt = getEntityIdentifier(g.href);
+                var iEnt = getEntityIdentifier(item.href);
+                if (gEnt && iEnt && gEnt === iEnt) return true;
+                return !!(cNorm && normalizeTextKey(g.title) === cNorm);
+              })));
+              if (!isCanvasGradedOrig) {
+                saveManuallyCompletedTask(item);
+              }
               pulseCompletedTab();
               showUndoToast(item, 'todo', presetId);
               insertNewlyCompletedToGradedList(item, presetId, nicknames, fromRect, ghostHtml);
@@ -5866,10 +6591,24 @@
           }
 
           cardsContainer.appendChild(row);
-          if (pendingRestoreFlights && item.key && pendingRestoreFlights[item.key]) {
-            var flight = pendingRestoreFlights[item.key];
-            delete pendingRestoreFlights[item.key];
-            flyRowBetweenLists(flight.rect, row, flight.html, flight.delay);
+          if (pendingRestoreFlights) {
+            var normFlightKey = 'title:' + normalizeTextKey(item.title);
+            var flight = (item.key && pendingRestoreFlights[item.key]) || pendingRestoreFlights[normFlightKey];
+            if (flight) {
+              if (item.key) delete pendingRestoreFlights[item.key];
+              delete pendingRestoreFlights[normFlightKey];
+              // Hide synchronously BEFORE first paint so the destination row NEVER flashes in Tasks before the ghost lands!
+              row.style.setProperty('opacity', '0', 'important');
+              (function(f, targetRow) {
+                requestAnimationFrame(function() {
+                  if (targetRow && targetRow.isConnected) {
+                    flyRowBetweenLists(f.rect, targetRow, f.html, f.delay);
+                  } else if (targetRow) {
+                    targetRow.style.removeProperty('opacity');
+                  }
+                });
+              })(flight, row);
+            }
           }
         })(group.items[i], cardIndex++);
       }
@@ -6027,6 +6766,54 @@
       return;
     }
 
+    var courseIdStr = courseMatch[1];
+    var navCacheKey = 'vibe_course_nav_cache_' + courseIdStr;
+
+    function mountCourseNavFromList(tabsList) {
+      if (document.getElementById('vibe-course-nav')) return true;
+      if (!Array.isArray(tabsList) || !tabsList.length) return false;
+      var currentPath = window.location.pathname.replace(/\/$/, '');
+      var nav = document.createElement('nav');
+      nav.id = 'vibe-course-nav';
+      nav.className = 'vibe-course-nav';
+      nav.setAttribute('aria-label', 'Course Navigation Tabs');
+      var seenHrefs = {};
+      var count = 0;
+      for (var i = 0; i < tabsList.length; i++) {
+        var t = tabsList[i];
+        if (!t || !t.href || !t.label) continue;
+        var cleanHref = String(t.href).replace(/\/$/, '');
+        if (seenHrefs[cleanHref]) continue;
+        seenHrefs[cleanHref] = true;
+        var isActive = !!t.isActive ||
+          currentPath === cleanHref ||
+          (cleanHref !== '/courses/' + courseIdStr && currentPath.startsWith(cleanHref));
+        var pill = document.createElement('a');
+        pill.className = 'vibe-course-nav-pill' + (isActive ? ' active' : '');
+        pill.href = t.href;
+        var labelSpan = document.createElement('span');
+        labelSpan.textContent = t.label;
+        pill.appendChild(labelSpan);
+        if (t.badge) {
+          var badgeSpan = document.createElement('span');
+          badgeSpan.className = 'vibe-nav-badge';
+          badgeSpan.textContent = t.badge;
+          pill.appendChild(badgeSpan);
+        }
+        nav.appendChild(pill);
+        count++;
+      }
+      if (count === 0) return false;
+      var toggleAndCrumbs = document.querySelector('.ic-app-nav-toggle-and-crumbs');
+      if (toggleAndCrumbs && toggleAndCrumbs.parentNode) {
+        toggleAndCrumbs.parentNode.insertBefore(nav, toggleAndCrumbs.nextSibling);
+      } else {
+        var content = document.getElementById('wrapper') || document.getElementById('main') || document.getElementById('content') || document.getElementById('content-wrapper');
+        if (content) content.insertBefore(nav, content.firstChild);
+      }
+      return true;
+    }
+
     function tryBuildNav() {
       if (document.getElementById('vibe-course-nav')) return true;
 
@@ -6036,63 +6823,27 @@
       );
       if (!rawLinks || rawLinks.length === 0) return false;
 
-      var currentPath = window.location.pathname.replace(/\/$/, '');
-
-      var nav = document.createElement('nav');
-      nav.id = 'vibe-course-nav';
-      nav.className = 'vibe-course-nav';
-      nav.setAttribute('aria-label', 'Course Navigation Tabs');
-
-      var seenHrefs = {};
-      var count = 0;
-
+      var tabsList = [];
       for (var i = 0; i < rawLinks.length; i++) {
         var rawA = rawLinks[i];
         var href = (rawA.getAttribute('href') || '').trim();
         var label = extractCourseNavLabel(rawA);
         if (!href || !label || href === '#' || href.startsWith('javascript:')) continue;
-
-        var cleanHref = href.replace(/\/$/, '');
-        if (seenHrefs[cleanHref]) continue;
-        seenHrefs[cleanHref] = true;
-
         var isActive = rawA.classList.contains('active') ||
-          rawA.parentElement.classList.contains('active') ||
-          rawA.getAttribute('aria-current') === 'page' ||
-          currentPath === cleanHref ||
-          (cleanHref !== '/courses/' + courseMatch[1] && currentPath.startsWith(cleanHref));
-
+          (rawA.parentElement && rawA.parentElement.classList.contains('active')) ||
+          rawA.getAttribute('aria-current') === 'page';
         var badgeVal = extractCourseNavBadge(rawA);
-
-        var pill = document.createElement('a');
-        pill.className = 'vibe-course-nav-pill' + (isActive ? ' active' : '');
-        pill.href = href;
-
-        var labelSpan = document.createElement('span');
-        labelSpan.textContent = label;
-        pill.appendChild(labelSpan);
-
-        if (badgeVal) {
-          var badgeSpan = document.createElement('span');
-          badgeSpan.className = 'vibe-nav-badge';
-          badgeSpan.textContent = badgeVal;
-          pill.appendChild(badgeSpan);
-        }
-
-        nav.appendChild(pill);
-        count++;
+        tabsList.push({ href: href, label: label, badge: badgeVal || '', isActive: isActive });
       }
+      if (!tabsList.length) return false;
 
-      if (count === 0) return false;
+      try {
+        localStorage.setItem(navCacheKey, JSON.stringify(tabsList.map(function(x) {
+          return { href: x.href, label: x.label, badge: x.badge };
+        })));
+      } catch (e) {}
 
-      // Placement: insert after top breadcrumbs bar (.ic-app-nav-toggle-and-crumbs) or at top of content
-      var toggleAndCrumbs = document.querySelector('.ic-app-nav-toggle-and-crumbs');
-      if (toggleAndCrumbs && toggleAndCrumbs.parentNode) {
-        toggleAndCrumbs.parentNode.insertBefore(nav, toggleAndCrumbs.nextSibling);
-      } else {
-        var content = document.getElementById('content') || document.getElementById('content-wrapper') || document.getElementById('main');
-        if (content) content.insertBefore(nav, content.firstChild);
-      }
+      if (!mountCourseNavFromList(tabsList)) return false;
 
       // Cleanup retry hooks
       if (courseNavTimer) { clearInterval(courseNavTimer); courseNavTimer = null; }
@@ -6114,6 +6865,34 @@
     }
 
     if (!tryBuildNav()) {
+      // Fallback 1: instant mount from cached course nav (e.g. React /files pages without #section-tabs)
+      var mountedFromCache = false;
+      try {
+        var cachedRaw = localStorage.getItem(navCacheKey);
+        if (cachedRaw) {
+          var cachedTabs = JSON.parse(cachedRaw);
+          if (Array.isArray(cachedTabs) && cachedTabs.length) {
+            mountedFromCache = mountCourseNavFromList(cachedTabs);
+          }
+        }
+      } catch (e) {}
+
+      // Fallback 2: fetch official Canvas per-course tabs API if not cached yet
+      if (!mountedFromCache && typeof fetch === 'function') {
+        fetch('/api/v1/courses/' + courseIdStr + '/tabs?per_page=50', { credentials: 'same-origin' })
+          .then(function(r) { return r.ok ? r.json() : []; })
+          .then(function(apiTabs) {
+            if (!Array.isArray(apiTabs) || !apiTabs.length) return;
+            var cleanTabs = apiTabs
+              .filter(function(t) { return t && !t.hidden && t.html_url && t.label; })
+              .map(function(t) { return { href: t.html_url, label: t.label, badge: '' }; });
+            if (cleanTabs.length) {
+              try { localStorage.setItem(navCacheKey, JSON.stringify(cleanTabs)); } catch (e) {}
+              mountCourseNavFromList(cleanTabs);
+            }
+          }).catch(function() {});
+      }
+
       var attempts = 0;
       courseNavTimer = setInterval(function() {
         attempts++;
@@ -7344,6 +8123,8 @@
   if (!window.__vibeCalDismissGuard) {
     window.__vibeCalDismissGuard = true;
     var justClosedPopoverAt = 0;
+    var lastClickedEventRect = null;
+    var suppressNextFcEventRect = false;
     function getOpenCalPopover() {
       var list = document.querySelectorAll('.event-details[id^="popover-"], .qtip');
       for (var i = 0; i < list.length; i++) {
@@ -7355,16 +8136,435 @@
     }
     function closeCalPopover(pop) {
       if (!pop) return;
-      var closeBtn = pop.querySelector('.close_event_link, .qtip-close, button[aria-label="Close"], [title="Close"]');
+      var closeBtn = pop.querySelector('.popover_close, .x-close-link, a[aria-label="Close"], .close_event_link, .qtip-close, button[aria-label="Close"], [title="Close"]');
       if (closeBtn) closeBtn.click();
       else pop.style.display = 'none';
     }
+    function computeCalPopoverPos(rect, popH) {
+      var popW = Math.min(400, window.innerWidth - 24);
+      var h = popH || 260;
+      var openLeft = false;
+      var left = rect.right + 10;
+      if (left + popW > window.innerWidth - 12) {
+        left = rect.left - popW - 10;
+        openLeft = true;
+      }
+      if (left < 12) left = Math.max(12, Math.min(window.innerWidth - popW - 12, rect.left));
+      var top = rect.top;
+      var flippedUp = false;
+      if (top + h > window.innerHeight - 12) {
+        top = Math.max(12, window.innerHeight - h - 12);
+        flippedUp = true;
+      }
+      var origin = (flippedUp ? 'bottom ' : 'top ') + (openLeft ? 'right' : 'left');
+      return { left: Math.round(left) + 'px', top: Math.round(top) + 'px', origin: origin };
+    }
+    function primeCalPopoverPos(rect) {
+      if (!rect) return;
+      var pos = computeCalPopoverPos(rect, 280);
+      document.documentElement.style.setProperty('--vibe-cal-pop-x', pos.left);
+      document.documentElement.style.setProperty('--vibe-cal-pop-y', pos.top);
+      document.documentElement.style.setProperty('--vibe-cal-pop-origin', pos.origin);
+    }
+    function anchorCalPopover(pop, rect) {
+      if (!pop || !rect) return;
+      var pos = computeCalPopoverPos(rect, pop.offsetHeight || 260);
+      // CSS custom properties win over Canvas's non-!important jQuery .css({top,left}) permanently!
+      if (pop.style.getPropertyValue('--vibe-pop-x') !== pos.left) {
+        pop.style.setProperty('--vibe-pop-x', pos.left);
+      }
+      if (pop.style.getPropertyValue('--vibe-pop-y') !== pos.top) {
+        pop.style.setProperty('--vibe-pop-y', pos.top);
+      }
+      if (pop.style.getPropertyValue('--vibe-cal-pop-origin') !== pos.origin) {
+        pop.style.setProperty('--vibe-cal-pop-origin', pos.origin);
+      }
+      if (pop.getAttribute('data-vibe-anchored') !== '1') {
+        pop.setAttribute('data-vibe-anchored', '1');
+      }
+    }
+    function upgradeCalendarToolbarIcons() {
+      var prev = document.querySelector('.calendar_navigator .navigate_prev');
+      if (prev && !prev.querySelector('svg')) {
+        var pIcon = prev.querySelector('i');
+        if (pIcon) pIcon.outerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>';
+      }
+      var next = document.querySelector('.calendar_navigator .navigate_next');
+      if (next && !next.querySelector('svg')) {
+        var nIcon = next.querySelector('i');
+        if (nIcon) nIcon.outerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>';
+      }
+      var addBtn = document.querySelector('#create_new_event_link');
+      if (addBtn && !addBtn.querySelector('svg')) {
+        var aIcon = addBtn.querySelector('i');
+        if (aIcon) aIcon.outerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>';
+      }
+    }
+    if (window.location.pathname.indexOf('/calendar') !== -1) {
+      setTimeout(upgradeCalendarToolbarIcons, 200);
+      setTimeout(upgradeCalendarToolbarIcons, 900);
+    }
+    if (window.location.pathname.indexOf('/calendar') !== -1 && typeof MutationObserver !== 'undefined') {
+      var activeStackPill = null;
+      var isCollapsingStacks = false;
+      var closeStackMenu = function(immediate) {
+        var existing = document.getElementById('vibe-cal-stack-menu');
+        if (activeStackPill) {
+          activeStackPill.setAttribute('aria-expanded', 'false');
+          activeStackPill = null;
+        }
+        if (!existing) return;
+        if (immediate || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+          existing.remove();
+          return;
+        }
+        if (existing.getAttribute('data-closing') === '1') return;
+        existing.removeAttribute('id');
+        existing.setAttribute('data-closing', '1');
+        var anims = (typeof existing.getAnimations === 'function') ? existing.getAnimations() : [];
+        var done = false;
+        var finishRemove = function() {
+          if (done) return;
+          done = true;
+          if (existing.parentNode) existing.remove();
+        };
+        if (anims.length > 0 && typeof Promise !== 'undefined') {
+          Promise.allSettled(anims.map(function(a) { return a.finished; })).then(finishRemove);
+        }
+        setTimeout(finishRemove, 210);
+      };
+      var collapseWeekOverlaps = function() {
+        if (isCollapsingStacks) return;
+        var containers = document.querySelectorAll('#calendar-app .fc-time-grid .fc-event-container');
+        if (!containers || !containers.length) return;
+        isCollapsingStacks = true;
+        try {
+          containers.forEach(function(cont) {
+            cont.querySelectorAll('.vibe-cal-stack-pill').forEach(function(p) { p.remove(); });
+            var evs = Array.from(cont.querySelectorAll('.fc-time-grid-event'));
+            evs.forEach(function(el) {
+              if (el.getAttribute('data-vibe-stacked') === '1') {
+                el.style.removeProperty('display');
+                el.style.removeProperty('visibility');
+                el.style.removeProperty('pointer-events');
+                el.removeAttribute('data-vibe-stacked');
+              }
+            });
+            if (evs.length < 2) return;
+            var contRect = cont.getBoundingClientRect();
+            var parsed = [];
+            evs.forEach(function(el) {
+              if (!el.offsetParent) return;
+              var r = el.getBoundingClientRect();
+              if (r.height <= 0) return;
+              var topPx = Math.round(r.top - contRect.top);
+              var tEl = el.querySelector('.fc-time');
+              var timeKey = tEl ? tEl.textContent.trim().toLowerCase() : '';
+              parsed.push({ el: el, top: topPx, height: Math.round(r.height), timeKey: timeKey });
+            });
+            if (parsed.length < 2) return;
+            parsed.sort(function(a, b) { return a.top - b.top; });
+
+            var groups = [];
+            parsed.forEach(function(item) {
+              var last = groups[groups.length - 1];
+              var sameTimeClose = !!(last && item.timeKey && last.timeKey === item.timeKey && Math.abs(item.top - last.top) <= 44);
+              var posClose = !!(last && Math.abs(item.top - last.top) <= 22);
+              if (sameTimeClose || posClose) {
+                last.items.push(item.el);
+                if (item.height > last.height) last.height = item.height;
+              } else {
+                groups.push({ top: item.top, height: item.height, timeKey: item.timeKey, items: [item.el] });
+              }
+            });
+
+            groups.forEach(function(grp) {
+              if (grp.items.length < 2) return;
+              var colors = [];
+              var timeStr = '';
+              grp.items.forEach(function(evEl) {
+                evEl.setAttribute('data-vibe-stacked', '1');
+                evEl.style.setProperty('display', 'none', 'important');
+                var cs = getComputedStyle(evEl);
+                var c = cs.borderLeftColor || cs.borderColor || 'rgb(184, 83, 56)';
+                if (c && colors.indexOf(c) === -1) colors.push(c);
+                if (!timeStr) {
+                  var tEl = evEl.querySelector('.fc-time');
+                  if (tEl) timeStr = tEl.textContent.trim();
+                }
+              });
+
+              var pill = document.createElement('button');
+              pill.type = 'button';
+              pill.className = 'vibe-cal-stack-pill';
+              pill.setAttribute('aria-expanded', 'false');
+              var matchH = Math.max(34, grp.height || 34);
+              pill.style.top = grp.top + 'px';
+              pill.style.setProperty('height', matchH + 'px', 'important');
+              pill.style.setProperty('min-height', matchH + 'px', 'important');
+              if (colors.length === 1) {
+                pill.style.background = 'color-mix(in srgb, ' + colors[0] + ' 54%, var(--bccards, #1e1a24))';
+                pill.style.border = '1px solid ' + colors[0];
+                pill.style.borderLeft = '4.5px solid ' + colors[0];
+              } else {
+                var gradStops = colors.slice(0, 4).join(', ');
+                pill.style.background = 'linear-gradient(135deg, ' + gradStops + ')';
+                pill.style.border = '1px solid rgba(255, 255, 255, 0.25)';
+              }
+              pill.innerHTML =
+                '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
+                  (timeStr ? (escapeHtml(timeStr) + ' · ') : '') + grp.items.length + ' items' +
+                '</span>' +
+                '<span class="vibe-cal-stack-chevron">▾</span>';
+
+              pill.addEventListener('click', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var openPopNow = getOpenCalPopover();
+                if (openPopNow) closeCalPopover(openPopNow);
+                var wasOpen = (activeStackPill === pill);
+                closeStackMenu();
+                if (wasOpen) return;
+                activeStackPill = pill;
+                pill.setAttribute('aria-expanded', 'true');
+                var pRect = pill.getBoundingClientRect();
+                lastClickedEventRect = pRect;
+                primeCalPopoverPos(pRect);
+                var menu = document.createElement('div');
+                menu.id = 'vibe-cal-stack-menu';
+                menu.className = 'vibe-cal-stack-menu';
+                menu.setAttribute('role', 'menu');
+                menu.innerHTML = '<div class="vibe-cal-stack-menu-title">' + (timeStr ? escapeHtml(timeStr) + ' · ' : '') + grp.items.length + ' items</div>';
+                grp.items.forEach(function(evEl) {
+                  var cs = getComputedStyle(evEl);
+                  var dotColor = cs.borderLeftColor || cs.borderColor || 'var(--bcaccent)';
+                  var titleEl = evEl.querySelector('.fc-title');
+                  var rawT = (titleEl && titleEl.textContent) ? titleEl.textContent : (evEl.getAttribute('title') || 'Event');
+                  var titleText = rawT.replace(/^Assignment Title:\s*/i, '').replace(/^\d{1,2}:\d{2}\s*(?:AM|PM|a|p)\s+/i, '').trim();
+                  var itemBtn = document.createElement('button');
+                  itemBtn.type = 'button';
+                  itemBtn.className = 'vibe-cal-stack-item';
+                  itemBtn.setAttribute('role', 'menuitem');
+                  itemBtn.innerHTML =
+                    '<span class="vibe-cal-stack-dot" style="background:' + dotColor + ';"></span>' +
+                    '<span class="vibe-cal-stack-item-text">' + escapeHtml(titleText) + '</span>';
+                  itemBtn.addEventListener('click', function(evClick) {
+                    evClick.preventDefault();
+                    evClick.stopPropagation();
+                    closeStackMenu();
+                    lastClickedEventRect = pRect;
+                    primeCalPopoverPos(pRect);
+                    suppressNextFcEventRect = true;
+                    // Keep hidden stacked event visually invisible during synthetic click so it NEVER flashes on the grid
+                    evEl.style.setProperty('visibility', 'hidden', 'important');
+                    evEl.style.setProperty('pointer-events', 'none', 'important');
+                    evEl.style.removeProperty('display');
+                    try {
+                      evEl.click();
+                    } finally {
+                      suppressNextFcEventRect = false;
+                      if (evEl.getAttribute('data-vibe-stacked') === '1') {
+                        evEl.style.setProperty('display', 'none', 'important');
+                      }
+                      evEl.style.removeProperty('visibility');
+                      evEl.style.removeProperty('pointer-events');
+                    }
+                    [0, 30, 100, 220].forEach(function(ms) {
+                      setTimeout(function() {
+                        var pop = getOpenCalPopover();
+                        if (pop) anchorCalPopover(pop, pRect);
+                      }, ms);
+                    });
+                  });
+                  menu.appendChild(itemBtn);
+                });
+                // Compute origin-aware coordinates BEFORE appending so @starting-style expands straight out of the pill!
+                var mW = Math.min(296, window.innerWidth - 24);
+                var estH = Math.min(window.innerHeight - 24, 42 + grp.items.length * 36);
+                var openedLeft = false;
+                var mLeft = pRect.right + 10;
+                if (mLeft + mW > window.innerWidth - 12) {
+                  mLeft = pRect.left - mW - 10;
+                  openedLeft = true;
+                }
+                if (mLeft < 12) mLeft = 12;
+                var flippedUp = false;
+                var mTop = pRect.top;
+                if (mTop + estH > window.innerHeight - 12) {
+                  mTop = Math.max(12, pRect.bottom - estH);
+                  flippedUp = true;
+                }
+                menu.style.left = Math.round(mLeft) + 'px';
+                menu.style.top = Math.round(mTop) + 'px';
+                menu.style.setProperty('--vibe-menu-origin', (flippedUp ? 'bottom ' : 'top ') + (openedLeft ? 'right' : 'left'));
+                menu.style.setProperty('--vibe-menu-dx', openedLeft ? '10px' : '-10px');
+                document.body.appendChild(menu);
+                // Re-clamp bottom edge once real height is known without resetting the animation
+                var realH = menu.offsetHeight;
+                if (mTop + realH > window.innerHeight - 12) {
+                  menu.style.top = Math.round(Math.max(12, window.innerHeight - realH - 12)) + 'px';
+                }
+              });
+
+              cont.appendChild(pill);
+            });
+          });
+        } finally {
+          isCollapsingStacks = false;
+        }
+      };
+
+      var updateWeekNowLine = function() {
+        var grid = document.querySelector('#calendar-app .fc-agendaWeek-view .fc-time-grid');
+        if (!grid) return;
+        var prevLine = grid.querySelector('.vibe-cal-now-line');
+        var prevGuide = grid.querySelector('.vibe-cal-now-guide');
+        var todayCol = grid.querySelector('.fc-bg td.fc-today');
+        var slats = grid.querySelectorAll('.fc-slats tr[data-time]');
+        if (!todayCol || !slats || !slats.length) {
+          if (prevLine) prevLine.remove();
+          if (prevGuide) prevGuide.remove();
+          return;
+        }
+        var nowParts = getDatePartsInTz(new Date());
+        var nowH = nowParts.hour;
+        var nowM = nowParts.minute;
+        var nowDec = (nowH === 0 ? 24 : nowH) + (nowM / 60);
+        var gridRect = grid.getBoundingClientRect();
+        var todayRect = todayCol.getBoundingClientRect();
+        if (!gridRect.width || !todayRect.width) return;
+
+        // Match exact slat row by hour so 30/31/32px table rounding never drifts
+        var topPx = null;
+        for (var s = 0; s < slats.length; s++) {
+          var tAttr = slats[s].getAttribute('data-time') || '';
+          var m = tAttr.match(/^(\d{2}):(\d{2})/);
+          if (!m) continue;
+          var sh = parseInt(m[1], 10);
+          var sm = parseInt(m[2], 10);
+          var sStart = sh + sm / 60;
+          if (sh === 0 && s > 0) sStart = 24;
+          if (nowDec >= sStart && nowDec < sStart + 1) {
+            var sr = slats[s].getBoundingClientRect();
+            topPx = (sr.top - gridRect.top) + ((nowDec - sStart) * sr.height);
+            break;
+          }
+        }
+        if (topPx === null || isNaN(topPx)) {
+          if (prevLine) prevLine.remove();
+          if (prevGuide) prevGuide.remove();
+          return;
+        }
+
+        var guide = prevGuide || document.createElement('div');
+        guide.className = 'vibe-cal-now-guide';
+        guide.style.top = Math.round(topPx) + 'px';
+        if (!guide.parentNode) grid.appendChild(guide);
+
+        var line = prevLine || document.createElement('div');
+        line.className = 'vibe-cal-now-line';
+        line.style.top = Math.round(topPx) + 'px';
+        line.style.left = Math.round(todayRect.left - gridRect.left) + 'px';
+        line.style.width = Math.round(todayRect.width) + 'px';
+        if (!line.parentNode) grid.appendChild(line);
+      };
+
+      var stackRaf = 0;
+      var queueStackCollapse = function() {
+        if (isCollapsingStacks || stackRaf) return;
+        stackRaf = requestAnimationFrame(function() {
+          stackRaf = 0;
+          collapseWeekOverlaps();
+          updateWeekNowLine();
+        });
+      };
+
+      document.addEventListener('pointerdown', function(ev) {
+        var menu = document.getElementById('vibe-cal-stack-menu');
+        if (menu && ev.target && !ev.target.closest('#vibe-cal-stack-menu, .vibe-cal-stack-pill')) {
+          closeStackMenu();
+        }
+      }, true);
+      document.addEventListener('keydown', function(ev) {
+        if (ev.key === 'Escape' && document.getElementById('vibe-cal-stack-menu')) {
+          closeStackMenu();
+        }
+      });
+
+      var isOwnStackMutation = function(mutations) {
+        for (var m = 0; m < mutations.length; m++) {
+          var rec = mutations[m];
+          if (rec.target && rec.target.closest && rec.target.closest('.vibe-cal-stack-pill, #vibe-cal-stack-menu, .vibe-cal-now-line, .vibe-cal-now-guide')) continue;
+          var nodes = Array.from(rec.addedNodes || []).concat(Array.from(rec.removedNodes || []));
+          if (!nodes.length) return false;
+          for (var n = 0; n < nodes.length; n++) {
+            var nd = nodes[n];
+            if (!nd || nd.nodeType !== 1 || (!nd.classList.contains('vibe-cal-stack-pill') && !nd.classList.contains('vibe-cal-now-line') && !nd.classList.contains('vibe-cal-now-guide') && nd.id !== 'vibe-cal-stack-menu')) {
+              return false;
+            }
+          }
+        }
+        return true;
+      };
+
+      var calStackObs = new MutationObserver(function(mutations) {
+        if (isCollapsingStacks || isOwnStackMutation(mutations)) return;
+        queueStackCollapse();
+      });
+      var attachCalStackObs = function() {
+        var app = document.getElementById('calendar-app');
+        if (app) {
+          calStackObs.observe(app, { childList: true, subtree: true });
+          queueStackCollapse();
+        } else {
+          setTimeout(attachCalStackObs, 250);
+        }
+      };
+      attachCalStackObs();
+
+      var popObs = new MutationObserver(function() {
+        if (!lastClickedEventRect) return;
+        var pop = getOpenCalPopover();
+        if (pop) anchorCalPopover(pop, lastClickedEventRect);
+      });
+      if (document.body) {
+        popObs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+      }
+      window.addEventListener('resize', queueStackCollapse);
+      window.addEventListener('hashchange', function() {
+        closeStackMenu();
+        setTimeout(function() { collapseWeekOverlaps(); updateWeekNowLine(); }, 250);
+        setTimeout(function() { collapseWeekOverlaps(); updateWeekNowLine(); }, 800);
+        setTimeout(function() { collapseWeekOverlaps(); updateWeekNowLine(); }, 1600);
+      });
+      setTimeout(function() { collapseWeekOverlaps(); updateWeekNowLine(); }, 500);
+      setTimeout(function() { collapseWeekOverlaps(); updateWeekNowLine(); }, 1200);
+      setTimeout(function() { collapseWeekOverlaps(); updateWeekNowLine(); }, 2400);
+      setInterval(updateWeekNowLine, 60000);
+    }
+    document.addEventListener('click', function(ev) {
+      if (window.location.pathname.indexOf('/calendar') === -1) return;
+      if (suppressNextFcEventRect) return;
+      var fcEv = ev.target && ev.target.closest('.fc-event');
+      if (!fcEv) return;
+      lastClickedEventRect = fcEv.getBoundingClientRect();
+      // Prime root CSS coords BEFORE Canvas inserts & focuses popover (prevents 500px scrollY jump flicker!)
+      primeCalPopoverPos(lastClickedEventRect);
+      // Keep position locked if Canvas runs delayed jQuery UI reposition callbacks
+      [0, 30, 100, 220, 420].forEach(function(ms) {
+        setTimeout(function() {
+          var pop = getOpenCalPopover();
+          if (pop && lastClickedEventRect) anchorCalPopover(pop, lastClickedEventRect);
+        }, ms);
+      });
+    }, true);
     ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(function(evtName) {
       document.addEventListener(evtName, function(ev) {
-        if (!document.body || !document.body.classList.contains('calendar')) return;
+        if (window.location.pathname.indexOf('/calendar') === -1) return;
         var now = Date.now();
-        if ((evtName === 'mouseup' || evtName === 'click') && (now - justClosedPopoverAt) < 450) {
-          if (ev.target && ev.target.closest('#calendar-app .fc-view-container')) {
+        if (ev.target && ev.target.closest('.vibe-cal-stack-pill, #vibe-cal-stack-menu')) return;
+        if ((now - justClosedPopoverAt) < 420) {
+          if (ev.target && ev.target.closest('#calendar-app')) {
             ev.preventDefault();
             ev.stopImmediatePropagation();
           }

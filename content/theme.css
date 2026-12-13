@@ -2759,6 +2759,7 @@ html.vibe-theme-dark .vibe-dashboard-page #right-side .button-sidebar-wide, html
   background-color: #10B981 !important;
   border-color: #10B981 !important;
   color: #FFFFFF !important;
+  overflow: hidden !important;
 }
 .vibe-minimal-check.checked.vibe-check-manual {
   background-color: rgba(16, 185, 129, 0.2) !important;
@@ -2767,10 +2768,40 @@ html.vibe-theme-dark .vibe-dashboard-page #right-side .button-sidebar-wide, html
   opacity: 0.84 !important;
   cursor: pointer !important;
 }
-.vibe-minimal-check.checked.vibe-check-manual:hover {
+#vibe-graded-widget .vibe-minimal-check.checked {
+  cursor: pointer !important;
+}
+#vibe-graded-widget .vibe-minimal-check.checked .vibe-check-icon-done,
+#vibe-graded-widget .vibe-minimal-check.checked .vibe-check-icon-undo {
+  position: absolute !important;
+  inset: 0 !important;
+  margin: auto !important;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease !important;
+}
+#vibe-graded-widget .vibe-minimal-check.checked .vibe-check-icon-done {
   opacity: 1 !important;
-  background-color: rgba(16, 185, 129, 0.34) !important;
-  transform: scale(1.12) !important;
+  transform: translateX(0) scale(1) !important;
+}
+#vibe-graded-widget .vibe-minimal-check.checked .vibe-check-icon-undo {
+  opacity: 0 !important;
+  transform: translateX(5px) scale(0.6) !important;
+}
+#vibe-graded-widget .vibe-minimal-check.checked:hover,
+#vibe-graded-widget .vibe-minimal-check.checked.vibe-check-manual:hover {
+  opacity: 1 !important;
+  background-color: #f59e0b !important;
+  border-color: #f59e0b !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.24) !important;
+  transform: scale(1.14) !important;
+}
+#vibe-graded-widget .vibe-minimal-check.checked:hover .vibe-check-icon-done {
+  opacity: 0 !important;
+  transform: translateX(-5px) scale(0.6) !important;
+}
+#vibe-graded-widget .vibe-minimal-check.checked:hover .vibe-check-icon-undo {
+  opacity: 1 !important;
+  transform: translateX(0) scale(1) !important;
 }
 .vibe-fly-ghost {
   position: fixed !important;
@@ -7601,16 +7632,16 @@ body[class*="calendar"] #content {
   height: 100% !important;
   background: transparent !important;
 }
-html.vibe-theme-dark #calendar-app .fc-time-grid .fc-bg td.fc-day + td.fc-day,
-html.vibe-theme-dark #calendar-app .fc-day-grid .fc-bg td.fc-day + td.fc-day,
-html.vibe-theme-dark #calendar-app .fc-basic-view .fc-body td.fc-day + td.fc-day,
+html.vibe-theme-dark #calendar-app .fc-time-grid .fc-bg td.fc-day:not(:last-child),
+html.vibe-theme-dark #calendar-app .fc-day-grid .fc-bg td.fc-day:not(:last-child),
+html.vibe-theme-dark #calendar-app .fc-basic-view .fc-body td.fc-day:not(:last-child),
 html.vibe-theme-dark #calendar-app .fc-time-grid .fc-bg td:not(.fc-axis):not(:last-child) {
   border-right: 1px solid rgba(255, 255, 255, 0.09) !important;
   box-sizing: border-box !important;
 }
-html.vibe-theme-light #calendar-app .fc-time-grid .fc-bg td.fc-day + td.fc-day,
-html.vibe-theme-light #calendar-app .fc-day-grid .fc-bg td.fc-day + td.fc-day,
-html.vibe-theme-light #calendar-app .fc-basic-view .fc-body td.fc-day + td.fc-day,
+html.vibe-theme-light #calendar-app .fc-time-grid .fc-bg td.fc-day:not(:last-child),
+html.vibe-theme-light #calendar-app .fc-day-grid .fc-bg td.fc-day:not(:last-child),
+html.vibe-theme-light #calendar-app .fc-basic-view .fc-body td.fc-day:not(:last-child),
 html.vibe-theme-light #calendar-app .fc-time-grid .fc-bg td:not(.fc-axis):not(:last-child) {
   border-right: 1px solid rgba(0, 0, 0, 0.09) !important;
   box-sizing: border-box !important;
@@ -7789,8 +7820,9 @@ html.vibe-theme-dark iframe[src*="preview"] {
 
 /* Top mini-calendar datepicker popup (#ui-datepicker-div) */
 #ui-datepicker-div {
-  width: auto !important;
-  min-width: 272px !important;
+  width: 276px !important;
+  min-width: 268px !important;
+  max-width: 288px !important;
   box-sizing: border-box !important;
   background: var(--bccards, var(--bcbackground-1)) !important;
   color: var(--bctext-0) !important;
@@ -7859,11 +7891,13 @@ html.vibe-theme-dark iframe[src*="preview"] {
   transform: scale(0.975) !important;
   transition-duration: 75ms !important;
 }
-html.vibe-theme-dark .vibe-feed-card,
 html.vibe-theme-dark .vibe-qs-box,
 html.vibe-theme-dark .event-details,
 html.vibe-theme-dark div.ui-dialog.ui-widget-content {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 28px rgba(0, 0, 0, 0.26) !important;
+}
+html.vibe-theme-dark .vibe-feed-card {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 16px rgba(0, 0, 0, 0.14) !important;
 }
 .vibe-qs-backdrop .vibe-qs-box {
   transition: transform 280ms var(--vibe-ease-spring), opacity 200ms var(--vibe-ease-out) !important;
@@ -8301,7 +8335,25 @@ html.vibe-theme-dark.vibe-lti-frame input:checked + [class*="checkboxFacade__fac
 }
 
 .vibe-feed-card {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.12) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08) !important;
+}
+/* Prevent #right-side overflow:auto from hard-clipping .vibe-feed-card shadows */
+#right-side-wrapper:has(.vibe-sidebar-duo) #right-side,
+.vibe-dashboard-page #right-side {
+  overflow: visible !important;
+}
+/* Align top of Dashboard course cards flush with top of TASKS & COMPLETED cards */
+.vibe-dashboard-page #dashboard,
+body.dashboard #dashboard {
+  margin-top: 0 !important;
+  padding-top: 0 !important;
+}
+.vibe-dashboard-page #DashboardCard_Container,
+body.dashboard #DashboardCard_Container,
+.vibe-dashboard-page .ic-DashboardCard__box,
+body.dashboard .ic-DashboardCard__box {
+  margin-top: 0 !important;
+  padding-top: 0 !important;
 }
 
 .vibe-gpa-modal-box {
@@ -8579,29 +8631,58 @@ html.vibe-theme-dark.vibe-lti-frame input:checked + [class*="checkboxFacade__fac
 }
 #vibe-todo-widget .vibe-minimal-row .vibe-minimal-actions {
   position: absolute !important;
-  right: 8px !important;
-  top: 50% !important;
-  transform: translateY(-50%) translateX(4px) !important;
+  right: 6px !important;
+  top: 4px !important;
+  transform: translateX(4px) !important;
   opacity: 0 !important;
   pointer-events: none !important;
-  padding-left: 14px !important;
-  background: linear-gradient(90deg, transparent, var(--bccards, var(--bcbackground-1, #1c1c1e)) 26%) !important;
-  border-radius: 8px !important;
+  padding-left: 12px !important;
+  height: 20px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  background: linear-gradient(90deg, transparent, var(--bccards, var(--bcbackground-1, #1c1c1e)) 30%) !important;
+  border-radius: 6px !important;
   transition: opacity 140ms var(--vibe-ease-out, ease-out), transform 180ms var(--vibe-ease-spring, ease-out) !important;
 }
 #vibe-todo-widget .vibe-minimal-row:hover .vibe-minimal-actions,
 #vibe-todo-widget .vibe-minimal-row:focus-within .vibe-minimal-actions {
   opacity: 1 !important;
-  transform: translateY(-50%) translateX(0) !important;
+  transform: translateX(0) !important;
   pointer-events: auto !important;
+}
+/* Keep the note icon visible at rest on Tasks rows that have a note (matches Completed tab) */
+#vibe-todo-widget .vibe-minimal-row:has(.vibe-note-btn.has-note) .vibe-minimal-actions {
+  opacity: 1 !important;
+  transform: translateX(0) !important;
+  pointer-events: auto !important;
+  background: transparent !important;
+}
+#vibe-todo-widget .vibe-minimal-row:has(.vibe-note-btn.has-note):not(:hover):not(:focus-within) .vibe-minimal-actions .vibe-minimal-edit {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+#vibe-todo-widget .vibe-minimal-row:hover .vibe-minimal-actions .vibe-minimal-edit,
+#vibe-todo-widget .vibe-minimal-row:focus-within .vibe-minimal-actions .vibe-minimal-edit {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+#vibe-todo-widget .vibe-minimal-row:has(.vibe-note-btn.has-note):hover .vibe-minimal-actions,
+#vibe-todo-widget .vibe-minimal-row:has(.vibe-note-btn.has-note):focus-within .vibe-minimal-actions {
+  background: linear-gradient(90deg, transparent, var(--bccards, var(--bcbackground-1, #1c1c1e)) 30%) !important;
 }
 
 /* Completed tab: grade badge ALWAYS visible; note icon fades cleanly without shifting grade */
+#vibe-graded-widget .vibe-minimal-row {
+  gap: 8px !important;
+}
+#vibe-graded-widget .vibe-minimal-body {
+  padding-right: 6px !important;
+}
 #vibe-graded-widget .vibe-minimal-row .vibe-minimal-actions {
   opacity: 1 !important;
   width: auto !important;
   overflow: visible !important;
-  gap: 5px !important;
+  gap: 6px !important;
   pointer-events: auto !important;
 }
 #vibe-graded-widget .vibe-minimal-row .vibe-note-btn:not(.has-note) {
@@ -8838,9 +8919,1337 @@ html.vibe-theme-dark.vibe-lti-frame input:checked + [class*="checkboxFacade__fac
 .vibe-tab-btn.vibe-tab-receive-pulse {
   animation: vibeTabReceivePulse 320ms var(--vibe-ease-spring, ease-out) !important;
 }
+
+/* Smooth modal close (scale-down + fade-out instead of snap) */
+.vibe-qs-backdrop {
+  transition: opacity 160ms var(--vibe-ease-out, ease-out) !important;
+}
+.vibe-qs-backdrop.is-closing {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.vibe-qs-backdrop.is-closing .vibe-qs-box {
+  opacity: 0 !important;
+  transform: translate3d(0, 6px, 0) scale(0.96) !important;
+  transition: transform 150ms ease-in, opacity 140ms ease-in !important;
+}
+
+/* Assignment Page Personal Note saved pulse */
+@keyframes vibeNoteSavedPop {
+  0% { transform: scale(0.88); opacity: 0.6; }
+  55% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+#vibe-page-note-status.is-saved-pop {
+  color: #34D399 !important;
+  animation: vibeNoteSavedPop 300ms var(--vibe-ease-spring, ease-out) !important;
+}
+#vibe-page-note-card.is-saved-pulse {
+  border-color: rgba(52, 211, 153, 0.55) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 0 3px rgba(52, 211, 153, 0.14), 0 6px 20px rgba(0, 0, 0, 0.18) !important;
+}
+
+/* Dashboard Course Cards razor-sharp liquid smooth hover lift + press (zero sub-pixel blur) */
+.ic-DashboardCard {
+  contain: layout style !important;
+  backface-visibility: hidden !important;
+  -webkit-font-smoothing: antialiased !important;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 200ms ease !important;
+}
+.ic-DashboardCard:hover {
+  transform: translateY(-3px) !important;
+}
+.ic-DashboardCard:active {
+  transform: translateY(0) scale(0.988) !important;
+  transition-duration: 90ms !important;
+}
+
+/* Custom Task Modal Course Selector */
+.vibe-course-pick-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  background: var(--bcbackground-0, #18181b) !important;
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.12)) !important;
+  border-radius: 14px !important;
+  padding: 6px 12px !important;
+}
+.vibe-course-pick-select {
+  flex: 1 !important;
+  height: 30px !important;
+  line-height: 30px !important;
+  padding: 0 8px !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 8px !important;
+  background: var(--bccards, var(--bcbackground-1, #27272a)) !important;
+  color: var(--bctext-0, #eee) !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  outline: none !important;
+  cursor: pointer !important;
+}
+
+/* Calendar Event Popover: fixed from frame 0 (prevents focus scroll-jump flicker!), anchored cleanly beside clicked event */
+.event-details[id^="popover-"] {
+  position: fixed !important;
+  left: var(--vibe-pop-x, var(--vibe-cal-pop-x, 50%)) !important;
+  top: var(--vibe-pop-y, var(--vibe-cal-pop-y, 120px)) !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: min(400px, 90vw) !important;
+  max-width: 400px !important;
+  max-height: 70vh !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  border-radius: var(--bc-card-radius, 16px) !important;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.42), 0 0 0 1px var(--bcborders, rgba(255, 255, 255, 0.14)) !important;
+  z-index: 99999 !important;
+  opacity: 0 !important;
+  transform: scale(0.96) translate3d(0, 4px, 0) !important;
+  transform-origin: var(--vibe-cal-pop-origin, top left) !important;
+  pointer-events: none !important;
+  transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.event-details[id^="popover-"][data-vibe-anchored="1"] {
+  position: fixed !important;
+  left: var(--vibe-pop-x, var(--vibe-cal-pop-x, 50%)) !important;
+  top: var(--vibe-pop-y, var(--vibe-cal-pop-y, 120px)) !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: scale(1) translate3d(0, 0, 0) !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-details[id^="popover-"] {
+    transform: none !important;
+    transition: opacity 90ms ease !important;
+  }
+}
+.event-details[id^="popover-"] * {
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  overflow-wrap: anywhere !important;
+}
+html.vibe-theme-dark .event-details[id^="popover-"] [style*="background"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--bctext-0, #eee) !important;
+}
+.event-details[id^="popover-"] .ui-menu-carat,
+.event-details[id^="popover-"] .ui-icon-arrow,
+.event-details[id^="popover-"] [class*="arrow"],
+.event-details[id^="popover-"]::before,
+.event-details[id^="popover-"]::after {
+  display: none !important;
+}
+
+/* ==========================================================================
+   Google Calendar Style Redesign (Week & Month Views)
+   ========================================================================== */
+#calendar-app .fc-head-container,
+#calendar-app .fc-day-header {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid var(--bcborders, rgba(255, 255, 255, 0.1)) !important;
+  color: var(--bctext-2, #a0a0b0) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase !important;
+  padding: 10px 4px !important;
+}
+
+/* Week view: clean 2-hour labeled 1-hour slots (30px/hr = ~510px total, fits on 1 screen cleanly) */
+#calendar-app .fc-slats tr,
+#calendar-app .fc-slats td {
+  height: 30px !important;
+  min-height: 30px !important;
+  line-height: 30px !important;
+  padding: 0 8px !important;
+  font-size: 11px !important;
+  color: var(--bctext-2, #999) !important;
+  vertical-align: top !important;
+  border-color: rgba(255, 255, 255, 0.065) !important;
+}
+html.vibe-theme-light #calendar-app .fc-slats tr,
+html.vibe-theme-light #calendar-app .fc-slats td {
+  border-color: rgba(0, 0, 0, 0.08) !important;
+}
+#calendar-app .fc-slats tr.fc-minor td {
+  border-top-style: dotted !important;
+  border-top-color: rgba(255, 255, 255, 0.03) !important;
+}
+html.vibe-theme-light #calendar-app .fc-slats tr.fc-minor td {
+  border-top-color: rgba(0, 0, 0, 0.035) !important;
+}
+/* Hide dead Canvas course-menu hamburger button everywhere (replaced by #vibe-course-nav top pill bar) */
+#courseMenuToggle,
+button#courseMenuToggle,
+.ic-app-nav-toggle-and-crumbs #courseMenuToggle,
+.ic-app-nav-toggle-and-crumbs button[aria-label*="Course Navigation" i] {
+  display: none !important;
+}
+
+/* Collapsed overlapping Week events pill ("2 items") matched to exact .fc-time-grid-event height (34px) */
+.vibe-cal-stack-pill {
+  position: absolute !important;
+  left: 4px !important;
+  right: 4px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 3px 8px !important;
+  border-radius: 6px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  color: #ffffff !important;
+  cursor: pointer !important;
+  z-index: 8 !important;
+  box-sizing: border-box !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28) !important;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), filter 140ms ease !important;
+}
+.vibe-cal-stack-pill:hover {
+  transform: translateY(-1px) !important;
+  filter: brightness(1.08) !important;
+}
+.vibe-cal-stack-chevron {
+  font-size: 10px !important;
+  opacity: 0.88 !important;
+  flex-shrink: 0 !important;
+  display: inline-block !important;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.vibe-cal-stack-pill[aria-expanded="true"] .vibe-cal-stack-chevron {
+  transform: rotate(180deg) !important;
+}
+.vibe-cal-stack-menu {
+  position: fixed !important;
+  z-index: 100001 !important;
+  width: min(296px, 88vw) !important;
+  padding: 8px !important;
+  border-radius: 14px !important;
+  background: var(--bccards, var(--bcbackground-1, #1e1a24)) !important;
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.14)) !important;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.48), 0 4px 12px rgba(0, 0, 0, 0.24) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+  opacity: 1 !important;
+  transform: scale(1) translate3d(0, 0, 0) !important;
+  transform-origin: var(--vibe-menu-origin, top left) !important;
+  transition: opacity 180ms ease-out, transform 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+  transition: opacity 180ms ease-out, transform 280ms linear(0, 0.5 18%, 1.04 46%, 0.99 72%, 1) !important;
+  will-change: transform, opacity !important;
+}
+@starting-style {
+  .vibe-cal-stack-menu {
+    opacity: 0 !important;
+    transform: scale(0.88) translate3d(var(--vibe-menu-dx, -10px), 0, 0) !important;
+  }
+}
+.vibe-cal-stack-menu[data-closing="1"] {
+  opacity: 0 !important;
+  transform: scale(0.92) translate3d(var(--vibe-menu-dx, -8px), 0, 0) !important;
+  pointer-events: none !important;
+  transition: opacity 130ms ease-in, transform 150ms cubic-bezier(0.4, 0, 1, 1) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vibe-cal-stack-menu,
+  .vibe-cal-stack-menu[data-closing="1"] {
+    transform: none !important;
+    transition: opacity 90ms ease !important;
+  }
+  @starting-style {
+    .vibe-cal-stack-menu {
+      transform: none !important;
+    }
+  }
+}
+.vibe-cal-stack-menu-title {
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  color: var(--bctext-2, #999) !important;
+  padding: 2px 6px 4px !important;
+}
+.vibe-cal-stack-item {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: 100% !important;
+  padding: 7px 9px !important;
+  border: none !important;
+  border-radius: 9px !important;
+  background: transparent !important;
+  color: var(--bctext-0, #eee) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  text-align: left !important;
+  cursor: pointer !important;
+  transition: background-color 120ms ease !important;
+}
+.vibe-cal-stack-item:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+html.vibe-theme-light .vibe-cal-stack-item:hover {
+  background: rgba(0, 0, 0, 0.06) !important;
+}
+.vibe-cal-stack-dot {
+  width: 8px !important;
+  height: 8px !important;
+  border-radius: 50% !important;
+  flex-shrink: 0 !important;
+}
+.vibe-cal-stack-item-text {
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  flex: 1 !important;
+}
+#calendar-app .fc-time-grid {
+  padding-bottom: 24px !important;
+}
+#calendar-app .fc-time-grid-container {
+  height: auto !important;
+  max-height: calc(100vh - 148px) !important;
+  overflow-y: auto !important;
+}
+#calendar-app .fc-time-grid-event {
+  min-height: 26px !important;
+  padding: 3px 7px !important;
+  border-radius: 7px !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22) !important;
+  overflow: hidden !important;
+}
+#calendar-app .fc-time-grid-event .fc-content {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 5px !important;
+  padding: 0 !important;
+  height: 100% !important;
+  min-height: 20px !important;
+  overflow: hidden !important;
+}
+#calendar-app .fc-time-grid-event .fc-time {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  flex-shrink: 0 !important;
+  white-space: nowrap !important;
+}
+#calendar-app .fc-time-grid-event .fc-title {
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  min-width: 0 !important;
+  flex: 1 !important;
+}
+#calendar-app .fc-time-grid-event i,
+#calendar-app .fc-time-grid-event .icon-assignment,
+#calendar-app .fc-time-grid-event .icon-quiz {
+  display: none !important;
+}
+#calendar-app .fc-now-indicator-line {
+  border-top: 2px solid #f43f5e !important;
+}
+#calendar-app .fc-now-indicator-line::before {
+  content: "" !important;
+  position: absolute !important;
+  left: -4px !important;
+  top: -5px !important;
+  width: 8px !important;
+  height: 8px !important;
+  border-radius: 50% !important;
+  background: #f43f5e !important;
+}
+
+/* Month view: Google Calendar clean grid (NO stray skeleton borders under dates, clear week dividers, Today circle) */
+#calendar-app .fc-month-view .fc-scroller.fc-day-grid-container {
+  height: auto !important;
+  overflow: visible !important;
+}
+#calendar-app .fc-month-view .fc-content-skeleton table,
+#calendar-app .fc-month-view .fc-content-skeleton thead,
+#calendar-app .fc-month-view .fc-content-skeleton tbody,
+#calendar-app .fc-month-view .fc-content-skeleton tr,
+#calendar-app .fc-month-view .fc-content-skeleton td,
+#calendar-app .fc-month-view .fc-content-skeleton th {
+  border: none !important;
+  border-top: none !important;
+  border-bottom: none !important;
+  border-left: none !important;
+  border-right: none !important;
+}
+#calendar-app .fc-month-view .fc-day-grid > .fc-row.fc-week {
+  position: relative !important;
+  height: auto !important;
+  min-height: 112px !important;
+  border-top: 1px solid var(--bcborders, rgba(255, 255, 255, 0.11)) !important;
+  border-bottom: none !important;
+  padding-bottom: 6px !important;
+  overflow: hidden !important;
+}
+#calendar-app .fc-month-view .fc-day-grid > .fc-row.fc-week:first-child {
+  border-top: none !important;
+}
+#calendar-app .fc-month-view .fc-day-grid > .fc-row.fc-week .fc-bg,
+#calendar-app .fc-month-view .fc-day-grid > .fc-row.fc-week .fc-bg table,
+#calendar-app .fc-month-view .fc-day-grid > .fc-row.fc-week .fc-bg tbody,
+#calendar-app .fc-month-view .fc-day-grid > .fc-row.fc-week .fc-bg tr {
+  height: 100% !important;
+}
+#calendar-app .fc-month-view .fc-day-grid > .fc-row.fc-week .fc-bg td {
+  border-top: none !important;
+  border-bottom: none !important;
+}
+#calendar-app .fc-month-view .fc-day-grid > .fc-row.fc-week:empty,
+#calendar-app .fc-month-view .fc-day-grid > .fc-row.fc-week[style*="height: 0"] {
+  display: none !important;
+}
+#calendar-app .fc-month-view .fc-day-number {
+  padding: 6px 8px 4px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--bctext-0, #eee) !important;
+  text-align: center !important;
+}
+#calendar-app .fc-month-view .fc-day-number.fc-today,
+#calendar-app .fc-month-view td.fc-today .fc-day-number {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 24px !important;
+  height: 24px !important;
+  padding: 0 !important;
+  margin: 4px auto 2px !important;
+  border-radius: 50% !important;
+  background: var(--bcaccent, #e57b60) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+#calendar-app .fc-month-view .fc-day-grid-event {
+  margin: 2px 4px !important;
+  padding: 2px 7px !important;
+  border-radius: 6px !important;
+  font-size: 11.5px !important;
+  line-height: 1.35 !important;
+}
+#calendar-app .fc-month-view .fc-day-grid-event .vibe-course-dot,
+#calendar-app .fc-month-view .fc-day-grid-event i {
+  display: none !important;
+}
+/* Unified single-card Calendar header visually fused onto .fc-view-container (no DOM reparenting) */
+:root,
+html.vibe-theme-dark {
+  --vibe-hairline: rgba(255, 255, 255, 0.09);
+}
+html.vibe-theme-light {
+  --vibe-hairline: rgba(0, 0, 0, 0.09);
+}
+body:has(#calendar-app) .sticky-toolbar {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 12px 14px 0 !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+body:has(#calendar-app) .sticky-toolbar .header-bar.flex-container,
+body:has(#calendar-app) .header-bar.flex-container {
+  max-width: 1152px !important;
+  width: 100% !important;
+  min-height: 52px !important;
+  margin: 0 auto !important;
+  padding: 10px 16px !important;
+  box-sizing: border-box !important;
+  background: var(--bccards, var(--bcbackground-1)) !important;
+  border: 1px solid var(--vibe-hairline, var(--bcborders)) !important;
+  border-bottom: 1px solid var(--vibe-hairline, var(--bcborders)) !important;
+  border-radius: var(--bc-card-radius, 14px) var(--bc-card-radius, 14px) 0 0 !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+}
+body:has(#calendar-app) .calendar_navigator {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+body:has(#calendar-app) .calendar_navigator .navigation_title {
+  margin: 0 0 0 4px !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  color: var(--bctext-0) !important;
+  line-height: 1.2 !important;
+}
+body:has(#calendar-app) .calendar_navigator .navigation_title_text {
+  text-decoration: none !important;
+  border-bottom: 1px dashed transparent !important;
+  transition: border-color 140ms ease, color 140ms ease !important;
+}
+body:has(#calendar-app) .calendar_navigator .navigation_title_text:hover {
+  color: var(--bcaccent, var(--bcaccent-0)) !important;
+  border-bottom-color: var(--bcaccent, var(--bcaccent-0)) !important;
+}
+body:has(#calendar-app) .header-bar-right,
+body:has(#calendar-app) .calendar_view_buttons {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+/* Segmented pill control for Week | Month | Agenda */
+body:has(#calendar-app) .btn-group:has(#week) {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  padding: 3px !important;
+  border-radius: max(8px, calc(var(--bc-card-radius, 14px) - 4px)) !important;
+  background: var(--bcbackground-0, rgba(0, 0, 0, 0.22)) !important;
+  border: 1px solid var(--vibe-hairline, rgba(255, 255, 255, 0.08)) !important;
+}
+body:has(#calendar-app) #week,
+body:has(#calendar-app) #month,
+body:has(#calendar-app) #agenda {
+  margin: 0 !important;
+  padding: 5px 12px !important;
+  min-height: 28px !important;
+  border: none !important;
+  border-radius: max(6px, calc(var(--bc-card-radius, 14px) - 6px)) !important;
+  background: transparent !important;
+  color: var(--bctext-2, #a0a0b0) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+  transition: background-color 150ms ease, color 150ms ease, transform 120ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+body:has(#calendar-app) #week:hover,
+body:has(#calendar-app) #month:hover,
+body:has(#calendar-app) #agenda:hover {
+  color: var(--bctext-0, #fff) !important;
+}
+body:has(#calendar-app) #week.active,
+body:has(#calendar-app) #month.active,
+body:has(#calendar-app) #agenda.active,
+body:has(#calendar-app) #week[aria-pressed="true"],
+body:has(#calendar-app) #month[aria-pressed="true"],
+body:has(#calendar-app) #agenda[aria-pressed="true"] {
+  background: var(--bccards, var(--bcbackground-1)) !important;
+  color: var(--bctext-0, #fff) !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.24) !important;
+}
+#calendar-app {
+  max-width: 1180px !important;
+  width: 100% !important;
+  margin: 0 auto !important;
+  padding: 0 14px 24px !important;
+  box-sizing: border-box !important;
+}
+#calendar-app .fc {
+  max-width: 100% !important;
+  margin: 0 auto !important;
+  padding-top: 0 !important;
+}
+#calendar-app .scheduler_navigator:empty,
+body:has(#calendar-app) .scheduler_navigator:empty {
+  display: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  height: 0 !important;
+}
+#calendar-app .fc-toolbar {
+  display: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  height: 0 !important;
+}
+#calendar-app .fc-view-container,
+#calendar-app .agenda-wrapper,
+.agenda-wrapper {
+  border-radius: 0 0 var(--bc-card-radius, 14px) var(--bc-card-radius, 14px) !important;
+  border-top: none !important;
+  margin-top: -1px !important;
+}
+
+/* Kill Canvas's wrong-timezone yellow current-time line (.calendar-nowline) */
+#calendar-app .calendar-nowline,
+.calendar-nowline,
+#calendar-app .fc-now-indicator-line,
+#calendar-app .fc-now-indicator,
+#calendar-app .calendar-now-indicator,
+#calendar-app #calendar-now-indicator {
+  display: none !important;
+}
+/* Subtle Today column shade in Week view + accented Today column header */
+#calendar-app .fc-agendaWeek-view .fc-time-grid .fc-bg td.fc-today,
+#calendar-app .fc-agendaWeek-view .fc-day-grid .fc-bg td.fc-today {
+  background: color-mix(in srgb, var(--bcaccent, var(--bcaccent-0, #6c94d4)) 8%, transparent) !important;
+}
+html.vibe-theme-light #calendar-app .fc-agendaWeek-view .fc-time-grid .fc-bg td.fc-today,
+html.vibe-theme-light #calendar-app .fc-agendaWeek-view .fc-day-grid .fc-bg td.fc-today {
+  background: color-mix(in srgb, var(--bcaccent, var(--bcaccent-0, #6c94d4)) 7%, transparent) !important;
+}
+#calendar-app .fc-agendaWeek-view .fc-head th.fc-day-header.fc-today {
+  background: color-mix(in srgb, var(--bcaccent, var(--bcaccent-0, #6c94d4)) 14%, transparent) !important;
+  color: var(--bcaccent, var(--bcaccent-0, #6c94d4)) !important;
+}
+/* Accurate local-time current-time bar in Week view (rendered by theme-engine.js) */
+#calendar-app .fc-time-grid {
+  position: relative !important;
+}
+.vibe-cal-now-guide {
+  position: absolute !important;
+  left: 0 !important;
+  right: 0 !important;
+  height: 1px !important;
+  background: color-mix(in srgb, var(--bcaccent, var(--bcaccent-0, #e57b60)) 22%, transparent) !important;
+  pointer-events: none !important;
+  z-index: 6 !important;
+}
+.vibe-cal-now-line {
+  position: absolute !important;
+  height: 2px !important;
+  background: var(--bcaccent, var(--bcaccent-0, #e57b60)) !important;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--bcaccent, var(--bcaccent-0, #e57b60)) 55%, transparent) !important;
+  border-radius: 999px !important;
+  pointer-events: none !important;
+  z-index: 9 !important;
+}
+.vibe-cal-now-line::before {
+  content: "" !important;
+  position: absolute !important;
+  left: -4px !important;
+  top: 50% !important;
+  width: 9px !important;
+  height: 9px !important;
+  transform: translateY(-50%) !important;
+  border-radius: 50% !important;
+  background: var(--bcaccent, var(--bcaccent-0, #e57b60)) !important;
+  box-shadow: 0 0 0 2px var(--bccards, var(--bcbackground-1, #1e1a24)) !important;
+}
+
+/* Theme jQuery UI modal overlay (fixes bright white Edit Event backdrop) */
+html.vibe-theme-dark .ui-widget-overlay {
+  background: rgba(8, 7, 14, 0.56) !important;
+  background-color: rgba(8, 7, 14, 0.56) !important;
+  background-image: none !important;
+  opacity: 1 !important;
+}
+html.vibe-theme-light .ui-widget-overlay {
+  background: rgba(15, 23, 42, 0.26) !important;
+  background-color: rgba(15, 23, 42, 0.26) !important;
+  background-image: none !important;
+  opacity: 1 !important;
+}
+
+/* Calendar toolbar buttons: optically centered SVGs, whole-button hover nudge, 32px targets */
+.calendar_navigator .navigate_prev,
+.calendar_navigator .navigate_next,
+#create_new_event_link {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  padding: 0 !important;
+  line-height: 0 !important;
+  border-radius: max(6px, calc(var(--bc-card-radius, 14px) - 6px)) !important;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.calendar_navigator .navigate_today {
+  min-height: 32px !important;
+  padding: 0 12px !important;
+  border-radius: max(6px, calc(var(--bc-card-radius, 14px) - 6px)) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.calendar_navigator .navigate_prev:hover,
+.calendar_navigator .navigate_next:hover,
+.calendar_navigator .navigate_today:hover {
+  color: var(--bcaccent, var(--bcaccent-0, #e57b60)) !important;
+  border-color: color-mix(in srgb, var(--bcaccent, var(--bcaccent-0, #e57b60)) 50%, transparent) !important;
+  background: color-mix(in srgb, var(--bcaccent, var(--bcaccent-0, #e57b60)) 14%, transparent) !important;
+}
+#create_new_event_link {
+  background: var(--bcaccent, var(--bcaccent-0, #e57b60)) !important;
+  border-color: var(--bcaccent, var(--bcaccent-0, #e57b60)) !important;
+  color: #ffffff !important;
+}
+#create_new_event_link:hover {
+  filter: brightness(1.08) !important;
+  color: #ffffff !important;
+}
+.calendar_navigator .navigate_prev:hover {
+  transform: translateX(-2px) !important;
+}
+.calendar_navigator .navigate_next:hover {
+  transform: translateX(2px) !important;
+}
+.calendar_navigator .navigate_prev svg,
+.calendar_navigator .navigate_next svg {
+  transform: none !important;
+}
+#create_new_event_link svg {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+#create_new_event_link:hover svg {
+  transform: rotate(90deg) !important;
+}
+
+#calendar-app .fc-month-view .fc-day-number.fc-other-month,
+#calendar-app .fc-month-view .fc-day-top.fc-other-month .fc-day-number {
+  opacity: 0.36 !important;
+  color: var(--bctext-2, #888) !important;
+}
+
+/* Edit Event InstUI single-border inputs (strip ALL inner borders & double pills inside facade) */
+#edit_event [class*="textInput__facade"],
+div.ui-dialog [class*="textInput__facade"] {
+  background: var(--bcbackground-0, #18181b) !important;
+  border: 1px solid var(--bcborders, rgba(128, 128, 128, 0.24)) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+#edit_event [class*="textInput__facade"] input,
+#edit_event [class*="textInput__facade"] input[type="text"],
+div.ui-dialog [class*="textInput__facade"] input,
+div.ui-dialog [class*="textInput__facade"] input[type="text"],
+#edit_event input[class*="textInput"],
+div.ui-dialog input[class*="textInput"],
+#edit_event [class*="textInput__inputLayout"],
+div.ui-dialog [class*="textInput__inputLayout"],
+#edit_event [class*="textInput__layout"],
+div.ui-dialog [class*="textInput__layout"] {
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  border-radius: 0 !important;
+  color: var(--bctext-0, #eee) !important;
+}
+#edit_event [class*="textInput__facade"] input[type="text"],
+div.ui-dialog [class*="textInput__facade"] input[type="text"] {
+  padding: 6px 10px !important;
+}
+
+/* Edit Event InstUI DatePicker popover (eliminates bright white outer wrapper, header & day squares) */
+[class*="popover__content"]:has([class*="calendar__navigation"]),
+[class*="popover__content"]:has([class*="calendar__body"]),
+[class*="position__content"]:has([class*="calendar__navigation"]),
+[class*="view--inlineBlock"]:has([class*="calendar__navigation"]),
+[class*="calendar__navigation"],
+[class*="calendar__body"],
+[class*="calendar__weekdayHeader"],
+div:has(> [class*="calendar__navigation"]) {
+  background: var(--bccards, var(--bcbackground-1, #1c1c1e)) !important;
+  background-color: var(--bccards, var(--bcbackground-1, #1c1c1e)) !important;
+  color: var(--bctext-0, #eee) !important;
+  border-color: var(--vibe-hairline, rgba(128, 128, 128, 0.2)) !important;
+}
+[class*="calendar__navigation"] button,
+[class*="calendar__navigation"] svg {
+  color: var(--bctext-0, #eee) !important;
+  fill: currentColor !important;
+}
+[class*="calendarDay__day"] {
+  background: transparent !important;
+  color: var(--bctext-0, #eee) !important;
+  border-radius: 8px !important;
+}
+[class*="calendarDay"]:hover [class*="calendarDay__day"] {
+  background: color-mix(in srgb, var(--bcaccent, #e57b60) 22%, transparent) !important;
+}
+[class*="calendarDay"][aria-selected="true"] [class*="calendarDay__day"],
+[class*="calendarDay--selected"] [class*="calendarDay__day"] {
+  background: var(--bcaccent, #e57b60) !important;
+  color: #ffffff !important;
+}
+
+/* Edit Event InstUI Select / Time dropdown listbox (eliminates bright white menu) */
+[class*="options__list"],
+[class*="options"][role="listbox"],
+div[class*="-options"]:has([role="listbox"]) {
+  background: var(--bccards, var(--bcbackground-1, #1c1c1e)) !important;
+  color: var(--bctext-0, #eee) !important;
+  border: 1px solid var(--bcborders, rgba(128, 128, 128, 0.24)) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36) !important;
+}
+[class*="optionItem__container"],
+[role="listbox"] [role="option"] {
+  background: transparent !important;
+  color: var(--bctext-0, #eee) !important;
+}
+[class*="optionItem__container"]:hover,
+[role="listbox"] [role="option"]:hover,
+[role="listbox"] [role="option"][aria-selected="true"] {
+  background: color-mix(in srgb, var(--bcaccent, #e57b60) 22%, transparent) !important;
+  color: var(--bctext-0, #ffffff) !important;
+}
+
+/* More Options (/calendar_events/new): RCE bottom status bar & calendar trigger button */
+.canvas-rce__skins--root.rce-wrapper,
+.canvas-rce__skins--root,
+.tox-statusbar,
+[data-testid="rce-status-bar"] {
+  background: var(--bccards, var(--bcbackground-1, #1c1c1e)) !important;
+  background-color: var(--bccards, var(--bcbackground-1, #1c1c1e)) !important;
+  color: var(--bctext-0, #eee) !important;
+  border-color: var(--bcborders, rgba(128, 128, 128, 0.2)) !important;
+}
+button.ui-datepicker-trigger.btn,
+.ui-datepicker-trigger {
+  background: var(--bcbackground-0, #18181b) !important;
+  background-color: var(--bcbackground-0, #18181b) !important;
+  border: 1px solid var(--bcborders, rgba(128, 128, 128, 0.24)) !important;
+  color: var(--bctext-0, #eee) !important;
+  border-radius: 10px !important;
+}
+button.ui-datepicker-trigger.btn i,
+button.ui-datepicker-trigger.btn svg,
+.ui-datepicker-trigger i {
+  color: var(--bctext-0, #eee) !important;
+}
+
+/* 95% opaque popups with blurred border halo (NOT see-through, crisp rest of screen) */
+#vibe-custom-task-backdrop {
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 20px !important;
+  background: rgba(8, 7, 12, 0.22) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+#vibe-quick-note-backdrop {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 0 !important;
+}
+#vibe-quick-note-backdrop.is-anchored {
+  display: block !important;
+}
+/* Compact Quick Note popup (zero wasted blank space) */
+#vibe-quick-note-backdrop.is-anchored .vibe-task-modal-box {
+  position: fixed !important;
+  width: min(300px, 88vw) !important;
+  max-width: 300px !important;
+  margin: 0 !important;
+  padding: 12px 14px !important;
+  gap: 8px !important;
+}
+#vibe-quick-note-backdrop .vibe-task-modal-header {
+  padding-bottom: 6px !important;
+  margin-bottom: 0 !important;
+}
+#vibe-quick-note-backdrop .vibe-task-modal-form {
+  gap: 8px !important;
+}
+#vibe-quick-note-backdrop .vibe-note-textarea {
+  min-height: 60px !important;
+  padding: 8px 10px !important;
+  border-radius: 10px !important;
+}
+#vibe-quick-note-backdrop .vibe-task-modal-actions {
+  margin-top: 2px !important;
+  gap: 6px !important;
+}
+.vibe-qs-backdrop {
+  background: rgba(8, 7, 12, 0.22) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+#vibe-custom-task-backdrop .vibe-task-modal-box {
+  width: min(640px, 94vw) !important;
+  max-width: 640px !important;
+  padding: 20px 22px !important;
+}
+/* 100% solid crisp popups with clean elevation shadow (no fake blur halo) */
+.vibe-qs-backdrop .vibe-qs-box,
+#vibe-custom-task-backdrop .vibe-task-modal-box,
+#vibe-quick-note-backdrop .vibe-task-modal-box,
+.event-details[id^="popover-"],
+div.ui-dialog.ui-widget-content,
+#ui-datepicker-div,
+.vibe-undo-toast {
+  position: relative;
+  background: var(--bccards, var(--bcbackground-1, #1e1a24)) !important;
+  background-color: var(--bccards, var(--bcbackground-1, #1e1a24)) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.52), 0 4px 14px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+  overflow: visible !important;
+}
+html.vibe-theme-light .vibe-qs-backdrop .vibe-qs-box,
+html.vibe-theme-light #vibe-custom-task-backdrop .vibe-task-modal-box,
+html.vibe-theme-light #vibe-quick-note-backdrop .vibe-task-modal-box,
+html.vibe-theme-light .event-details[id^="popover-"],
+html.vibe-theme-light div.ui-dialog.ui-widget-content,
+html.vibe-theme-light #ui-datepicker-div,
+html.vibe-theme-light .vibe-undo-toast {
+  background: var(--bccards, #ffffff) !important;
+  background-color: var(--bccards, #ffffff) !important;
+  border: 1px solid rgba(0, 0, 0, 0.1) !important;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
+}
+
+/* Animated Micro-Icons + Whole-Button Arrow Hover + 12 Council Design Craft Rules */
+#vibe-todo-restore-btn,
+#vibe-todo-add-btn,
+.vibe-feed-cal-link {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 28px !important;
+  min-height: 28px !important;
+  line-height: 0 !important;
+  transition: color 160ms ease, background-color 160ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+#vibe-todo-restore-btn:hover,
+#vibe-todo-add-btn:hover,
+.vibe-feed-cal-link:hover,
+#vibe-cal-prev:hover,
+#vibe-cal-next:hover {
+  color: var(--bcaccent, var(--bcaccent-0, #e57b60)) !important;
+  background: color-mix(in srgb, var(--bcaccent, var(--bcaccent-0, #e57b60)) 14%, transparent) !important;
+}
+#vibe-todo-restore-btn svg {
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+#vibe-todo-restore-btn:hover svg {
+  transform: rotate(-180deg) !important;
+}
+#vibe-todo-restore-btn:active {
+  transform: scale(0.96) !important;
+}
+.vibe-task-modal-close {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 30px !important;
+  height: 30px !important;
+  line-height: 0 !important;
+  border-radius: max(6px, calc(var(--bc-card-radius, 14px) - 6px)) !important;
+  transition: color 150ms ease, background-color 150ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.vibe-task-modal-close:hover {
+  color: #f87171 !important;
+  background: rgba(248, 113, 113, 0.14) !important;
+}
+.vibe-task-modal-close svg {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.vibe-task-modal-close:hover svg {
+  transform: rotate(90deg) !important;
+}
+#vibe-todo-add-btn svg,
+.vibe-edit-nick-btn svg {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+#vibe-todo-add-btn:hover svg,
+.vibe-edit-nick-btn:hover svg {
+  transform: rotate(-14deg) scale(1.1) !important;
+}
+/* Whole-button hover nudge for Custom Task calendar arrows (optically centered SVG) */
+#vibe-cal-prev,
+#vibe-cal-next {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  line-height: 0 !important;
+  transition: color 150ms ease, background-color 150ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+#vibe-cal-prev:hover {
+  transform: translateX(-2px) !important;
+}
+#vibe-cal-next:hover {
+  transform: translateX(2px) !important;
+}
+#vibe-cal-prev svg,
+#vibe-cal-next svg {
+  transform: none !important;
+}
+
+/* Tabular numbers on grades, GPA, Calendar times & clock */
+.vibe-minimal-score-tag,
+.vibe-card-grade-badge,
+.vibe-gpa-big-num,
+.vibe-gpa-course-score,
+.vibe-gpa-course-gpa,
+#calendar-app .fc-time,
+#calendar-app .fc-axis,
+#vibe-custom-task-backdrop input.vibe-time-input {
+  font-variant-numeric: tabular-nums !important;
+}
+
+/* Balanced headlines on modals, popovers & GPA card */
+.vibe-task-modal-title,
+.event-details-header h2,
+.vibe-gpa-header {
+  text-wrap: balance !important;
+}
+
+/* Concentric inner radii synced to --bc-card-radius */
+.vibe-minimal-row,
+.vibe-course-pick-row,
+.vibe-note-textarea {
+  border-radius: max(6px, calc(var(--bc-card-radius, 14px) - 5px)) !important;
+}
+
+/* Tactile press strictly on interactive buttons (never .fc-event cards) */
+.vibe-gpa-btn-primary:active,
+.vibe-gpa-btn-secondary:active,
+.vibe-cal-chip:active,
+#vibe-cal-prev:active,
+#vibe-cal-next:active,
+.calendar_navigator .navigate_prev:active,
+.calendar_navigator .navigate_next:active,
+.calendar_navigator .navigate_today:active,
+#create_new_event_link:active,
+body:has(#calendar-app) #week:active,
+body:has(#calendar-app) #month:active,
+body:has(#calendar-app) #agenda:active,
+#vibe-todo-add-btn:active,
+.vibe-task-modal-close:active {
+  transform: scale(0.96) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calendar_navigator button,
+  #create_new_event_link,
+  #vibe-cal-prev,
+  #vibe-cal-next,
+  .vibe-task-modal-close,
+  .vibe-task-modal-close svg,
+  .vibe-trash-btn,
+  .vibe-trash-btn .vibe-trash-lid,
+  #vibe-todo-add-btn,
+  #vibe-todo-add-btn svg {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+.event-details[id^="popover-"] .event-details-header,
+.event-details[id^="popover-"] .event-details-content {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+#vibe-custom-task-backdrop .vibe-cal-card,
+#vibe-custom-task-backdrop .vibe-time-card {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 4px 2px !important;
+}
+#vibe-custom-task-backdrop .vibe-time-card {
+  border-left: 1px solid var(--bcborders, rgba(255, 255, 255, 0.1)) !important;
+  border-radius: 0 !important;
+  padding-left: 18px !important;
+}
+#vibe-custom-task-backdrop #vibe-custom-task-title {
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+#vibe-custom-task-backdrop .vibe-time-card-top {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 7px !important;
+}
+#vibe-custom-task-backdrop .vibe-time-presets {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 5px !important;
+  width: 100% !important;
+}
+#vibe-custom-task-backdrop .vibe-time-presets .vibe-cal-chip {
+  flex: 1 1 auto !important;
+  white-space: nowrap !important;
+  text-align: center !important;
+  padding: 4px 7px !important;
+  font-size: 11px !important;
+  border-radius: 999px !important;
+}
+.vibe-task-modal-header-left {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+.vibe-trash-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 1px solid transparent !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--bctext-2, #999) !important;
+  cursor: pointer !important;
+  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.vibe-trash-btn:hover {
+  color: #f87171 !important;
+  background: rgba(248, 113, 113, 0.14) !important;
+  border-color: rgba(248, 113, 113, 0.28) !important;
+  transform: scale(1.08) !important;
+}
+.vibe-trash-btn:active {
+  transform: scale(0.92) !important;
+}
+.vibe-trash-btn .vibe-trash-lid {
+  transform-origin: 18px 6px !important;
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+.vibe-trash-btn:hover .vibe-trash-lid {
+  transform: translateY(-1.5px) rotate(22deg) !important;
+}
+.vibe-task-modal-top-fields {
+  display: grid !important;
+  grid-template-columns: 1.35fr 1fr !important;
+  gap: 10px !important;
+  align-items: center !important;
+}
+.vibe-task-modal-grid {
+  display: grid !important;
+  grid-template-columns: 1.15fr 1fr !important;
+  gap: 14px !important;
+  align-items: stretch !important;
+}
+@media (max-width: 600px) {
+  .vibe-task-modal-top-fields,
+  .vibe-task-modal-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+@keyframes vibeShake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-5px); }
+  40%, 80% { transform: translateX(5px); }
+}
+.vibe-input-shake {
+  animation: vibeShake 280ms ease-in-out !important;
+}
+
+/* Interactive Analog Clock + Typeable Time Picker in Add Custom Task modal */
+.vibe-time-card {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+}
+.vibe-clock-layout {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 12px !important;
+  flex: 1 !important;
+  padding-top: 2px !important;
+}
+.vibe-clock-face {
+  position: relative !important;
+  width: 132px !important;
+  height: 132px !important;
+  flex: 0 0 132px !important;
+  border-radius: 50% !important;
+  background: var(--bccards, var(--bcbackground-1, #232028)) !important;
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.14)) !important;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.24) !important;
+  cursor: pointer !important;
+  user-select: none !important;
+  touch-action: none !important;
+}
+.vibe-clock-num {
+  position: absolute !important;
+  width: 22px !important;
+  height: 22px !important;
+  margin: -11px 0 0 -11px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  color: var(--bctext-1, #c4c4d0) !important;
+  border-radius: 50% !important;
+  pointer-events: none !important;
+  transition: color 120ms ease, background-color 120ms ease !important;
+}
+.vibe-clock-num.is-active {
+  background: var(--bcaccent, #e57b60) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+.vibe-clock-hand {
+  position: absolute !important;
+  left: 50% !important;
+  top: 50% !important;
+  width: 2px !important;
+  height: 46px !important;
+  margin-left: -1px !important;
+  margin-top: -46px !important;
+  background: var(--bcaccent, #e57b60) !important;
+  transform-origin: 50% 100% !important;
+  border-radius: 2px !important;
+  pointer-events: none !important;
+  transition: transform 300ms cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+.vibe-clock-center {
+  position: absolute !important;
+  left: 50% !important;
+  top: 50% !important;
+  width: 7px !important;
+  height: 7px !important;
+  margin: -3.5px 0 0 -3.5px !important;
+  border-radius: 50% !important;
+  background: var(--bcaccent, #e57b60) !important;
+  pointer-events: none !important;
+}
+.vibe-clock-side {
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+}
+.vibe-clock-controls-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  width: 100% !important;
+}
+.vibe-time-type-row {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 3px !important;
+  background: var(--bccards, var(--bcbackground-1, #232028)) !important;
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.14)) !important;
+  border-radius: 12px !important;
+  padding: 3px 6px !important;
+}
+#vibe-custom-task-backdrop input.vibe-time-input {
+  width: 44px !important;
+  min-width: 44px !important;
+  max-width: 44px !important;
+  height: 30px !important;
+  padding: 0 4px !important;
+  margin: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--bctext-0, #fff) !important;
+  font-size: 16px !important;
+  font-weight: 700 !important;
+  line-height: 30px !important;
+  text-align: center !important;
+  font-variant-numeric: tabular-nums !important;
+  box-sizing: border-box !important;
+  outline: none !important;
+}
+#vibe-custom-task-backdrop input.vibe-time-input.is-mode-active,
+#vibe-custom-task-backdrop input.vibe-time-input:focus {
+  background: color-mix(in srgb, var(--bcaccent, #e57b60) 22%, transparent) !important;
+  color: var(--bctext-0, #fff) !important;
+}
+.vibe-clock-mode-hint {
+  font-size: 10.5px !important;
+  color: var(--bctext-2, #888) !important;
+  text-align: center !important;
+}
+
+/* Calendar Edit Event, My To Do & More Options full dark/light polish */
+#edit_event input[type="text"],
+#edit_event select,
+#edit_event textarea,
+.edit_calendar_event_form input[type="text"],
+.edit_calendar_event_form select,
+.edit_calendar_event_form textarea,
+.edit_planner_note_form input[type="text"],
+.edit_planner_note_form select,
+.edit_planner_note_form textarea,
+#edit_calendar_event_form_holder input[type="text"],
+#edit_calendar_event_form_holder select,
+#edit_calendar_event_form_holder textarea {
+  background: var(--bcbackground-0, #18181b) !important;
+  color: var(--bctext-0, #eee) !important;
+  border: 1px solid var(--bcborders, rgba(128, 128, 128, 0.24)) !important;
+  border-radius: 10px !important;
+  padding: 6px 10px !important;
+  height: auto !important;
+  min-height: 34px !important;
+  box-sizing: border-box !important;
+}
+#edit_event label,
+#edit_event th,
+#edit_event td,
+#edit_calendar_event_form_holder,
+#edit_calendar_event_form_holder label,
+#edit_calendar_event_form_holder th,
+#edit_calendar_event_form_holder td,
+.edit_calendar_event_form label,
+.edit_planner_note_form label {
+  color: var(--bctext-0, #eee) !important;
+  background: transparent !important;
+}
+#edit_calendar_event_form_holder,
+#calendar_event_details,
+.edit_calendar_event_form {
+  background: var(--bccards, var(--bcbackground-1)) !important;
+  color: var(--bctext-0) !important;
+  border-radius: var(--bc-card-radius, 14px) !important;
+}
+#edit_event .date_field,
+.edit_planner_note_form .date_field {
+  min-width: 150px !important;
+  width: auto !important;
+}
+
+/* Calendar event popovers & Edit Event dialog anchored spring pop-in */
+div.ui-dialog.ui-widget-content {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 180ms ease-out !important;
+}
+@starting-style {
+  div.ui-dialog.ui-widget-content {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .vibe-minimal-row.vibe-row-completing,
-  .vibe-tab-btn.vibe-tab-receive-pulse {
+  .vibe-tab-btn.vibe-tab-receive-pulse,
+  .vibe-qs-backdrop,
+  .vibe-qs-backdrop.is-closing .vibe-qs-box,
+  #vibe-page-note-status.is-saved-pop,
+  .ic-DashboardCard,
+  .event-details,
+  div.ui-dialog.ui-widget-content {
     transition: none !important;
     animation: none !important;
   }

@@ -1617,3 +1617,38 @@ body.options-page .popup-content-body {
 }
 
 
+
+/* Inline 3-Tab Popup Accent Swatches & Tactile Polish */
+.accent-swatch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 0 4px;
+}
+.accent-dot-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--swatch, #E57B60);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease, border-color 150ms ease;
+}
+.accent-dot-btn:hover {
+  transform: scale(1.12);
+}
+.accent-dot-btn:active {
+  transform: scale(0.96);
+}
+.accent-dot-btn.active {
+  border-color: var(--p-text);
+  box-shadow: 0 0 0 2px var(--p-surface), 0 0 0 4px var(--swatch, #E57B60);
+}
+.tactile-btn:active,
+.popup-nav-tab:active,
+.mode-toggle-btn:active,
+.icon-gear-btn:active {
+  transform: scale(0.96);
+}
