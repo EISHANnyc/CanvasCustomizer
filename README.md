@@ -13,14 +13,14 @@ A lightweight Chrome extension that themes Canvas LMS and cleans up the dashboar
 
 ## How to install
 
-1. Download or clone this repo:
-   ```bash
-   git clone https://github.com/EISHANnyc/CanvasCustomizer.git
-   ```
-2. Open `chrome://extensions` in Chrome, Brave, or Edge.
-3. Turn on **Developer mode** (top right).
-4. Click **Load unpacked** and pick the `CanvasCustomizer` folder.
-5. Refresh Canvas and click the extension icon to pick a theme.
+[![Download ZIP](https://img.shields.io/badge/Download_CanvasCustomizer-ZIP-2ea44f?style=for-the-badge&logo=googlechrome&logoColor=white)](https://github.com/EISHANnyc/CanvasCustomizer/archive/refs/heads/main.zip)
+
+1. Click the **Download** button above — it downloads a `.zip` file automatically.
+2. Open the `.zip` file and extract the folder somewhere you won't delete it (like Documents).
+3. In Chrome, Brave, or Edge, type `chrome://extensions` in the address bar and hit Enter.
+4. Turn on **Developer mode** (toggle in the top-right corner).
+5. Click **Load unpacked** (top-left) and select the extracted `CanvasCustomizer-main` folder.
+6. Refresh Canvas and click the extension icon in your toolbar to pick a theme.
 
 ## How it works
 

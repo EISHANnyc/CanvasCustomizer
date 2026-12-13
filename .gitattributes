@@ -1,0 +1,12 @@
+# Exclude repo/dev files from GitHub's "Download ZIP" archive so users only get the extension itself
+.github export-ignore
+.gitignore export-ignore
+.gitattributes export-ignore
+AGENTS.md export-ignore
+LICENSE export-ignore
+README.md export-ignore
+firebase export-ignore
+firebase.json export-ignore
+package.bat export-ignore
+screenshots export-ignore
+tests export-ignore
