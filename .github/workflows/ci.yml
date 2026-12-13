@@ -33,7 +33,9 @@ jobs:
         run: |
           node -c background.js
           node -c content/theme-engine.js
+          node -c content/tz-fix.js
           node -c popup/popup.js
+          node -c shared/fb-rest.js
           node -c shared/presets.js
 
       - name: Run Extension Validation Suite

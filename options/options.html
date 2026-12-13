@@ -355,17 +355,22 @@
             <div class="feature-sub-row">
               <div class="sub-label-wrap">
                 <span class="sub-label">Display Timezone</span>
-                <span class="sub-caption">Override OS clock for due times</span>
+                <span class="sub-caption">Override OS clock for dashboard due times</span>
               </div>
               <div class="sub-action-wrap">
                 <select id="timezone-select" class="vibe-select-tactile">
-                  <option value="auto">Auto (Windows / System)</option>
-                  <option value="Etc/GMT+7">BC Fixed (-07:00)</option>
-                  <option value="America/Vancouver">Pacific — ICU (PT)</option>
-                  <option value="America/Edmonton">Mountain (MT)</option>
-                  <option value="America/Winnipeg">Central (CT)</option>
-                  <option value="America/Toronto">Eastern (ET)</option>
+                  <option value="auto">Auto (System)</option>
+                  <option value="Etc/GMT+7">UTC-07:00 Fixed</option>
+                  <option value="America/Vancouver">Pacific — Vancouver (PT)</option>
+                  <option value="America/Los_Angeles">Pacific — Los Angeles (PT)</option>
+                  <option value="America/Denver">Mountain (MT)</option>
+                  <option value="America/Chicago">Central (CT)</option>
+                  <option value="America/New_York">Eastern (ET)</option>
+                  <option value="America/Toronto">Eastern — Toronto (ET)</option>
                   <option value="America/Halifax">Atlantic (AT)</option>
+                  <option value="Europe/London">London (GMT/BST)</option>
+                  <option value="Asia/Kolkata">India (IST)</option>
+                  <option value="Australia/Sydney">Sydney (AEST/AEDT)</option>
                   <option value="UTC">UTC</option>
                 </select>
               </div>
@@ -375,60 +380,42 @@
           <div class="feature-card">
             <div class="feature-card-header">
               <div class="feature-title-wrap">
-                <span class="feature-title">Course Landing Page</span>
-                <span class="feature-desc">Default tab when opening a course</span>
+                <span class="feature-title">Phone Sync</span>
+                <span class="feature-desc" id="phone-sync-status">Not paired · Local-only until you connect</span>
               </div>
+              <span class="value-pill" id="fb-status-pill">Off</span>
             </div>
-            <div class="feature-sub-row" style="margin-top:6px;">
-              <div class="sub-label-wrap">
-                <span class="sub-label">Default Landing</span>
-              </div>
-              <div class="sub-action-wrap">
-                <select id="default-landing-select" class="vibe-select-tactile">
-                  <option value="home">Home (Default)</option>
-                  <option value="files">Files</option>
-                  <option value="modules">Modules</option>
-                  <option value="assignments">Assignments</option>
-                  <option value="grades">Grades</option>
-                  <option value="announcements">Announcements</option>
-                </select>
-              </div>
-            </div>
-            <div id="course-landing-overrides-wrap" style="display:none;margin-top:8px;">
-              <div class="feature-card-divider"></div>
-              <span class="sub-caption" style="display:block;margin-bottom:6px;font-weight:600;">Per-Class Overrides</span>
-              <div id="course-landing-list" class="course-landing-list"></div>
-            </div>
-          </div>
 
-          <div class="feature-card">
-            <div class="feature-card-header">
-              <div class="feature-title-wrap">
-                <span class="feature-title">Sync to Phone</span>
-                <span class="feature-desc" id="phone-sync-status">Two-way task &amp; done sync via Cloudflare</span>
-              </div>
-              <div style="display:flex;gap:6px;align-items:center;">
-                <button type="button" class="mini-text-btn" id="phone-new-code-btn" title="Generate short 6-character pairing code">New Code</button>
-                <button type="button" class="mini-text-btn" id="phone-copy-token-btn" title="Copy pairing code">Copy Code</button>
-              </div>
+            <div id="fb-unlinked-panel" style="margin-top:8px;">
+              <button type="button" class="tactile-btn primary" id="fb-enable-btn" style="width:100%;">Pair Phone</button>
+              <details style="margin-top:10px;border-top:1px solid var(--p-border);padding-top:8px;">
+                <summary class="sub-caption" style="cursor:pointer;user-select:none;">Advanced (join another browser / custom Firebase / export JSON)</summary>
+                <div class="url-input-wrap" style="margin-top:6px;">
+                  <input type="text" id="fb-config-input" placeholder="6-char code (e.g. K7M3P9) or custom Firebase config">
+                </div>
+                <button type="button" class="tactile-btn secondary" id="phone-export-btn" style="width:100%;margin-top:8px;">Export Tasks JSON</button>
+              </details>
             </div>
-            <div class="url-input-wrap" style="margin-top:8px;">
-              <input type="text" id="phone-sync-ip" placeholder="Phone IP (optional)">
-              <input type="text" id="phone-sync-token" placeholder="6-char pairing code">
-            </div>
-            <div class="feature-sub-row" style="margin-top:8px;">
-              <div class="sub-label-wrap">
-                <span class="sub-label">Auto-sync daily</span>
-                <span class="sub-caption">Syncs once per day when Canvas opens</span>
+
+            <div id="fb-linked-panel" style="display:none;margin-top:8px;">
+              <div class="action-btn-grid">
+                <button type="button" class="tactile-btn primary" id="phone-sync-btn">Sync Now</button>
+                <button type="button" class="tactile-btn secondary" id="fb-pair-btn">Pair Another Device</button>
               </div>
-              <label class="apple-switch" title="Auto-sync to phone on Canvas open">
-                <input type="checkbox" id="phone-autosync-toggle">
-                <span class="slider"></span>
-              </label>
-            </div>
-            <div class="action-btn-grid" style="margin-top:8px;">
-              <button type="button" class="tactile-btn" id="phone-sync-btn">Sync Now</button>
-              <button type="button" class="tactile-btn secondary" id="phone-export-btn">Export JSON</button>
+              <div id="fb-pair-result" style="display:none;margin-top:8px;padding:10px 12px;border-radius:10px;border:1px solid var(--p-border);background:var(--p-surface);">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span class="sub-label" id="fb-pair-code-display" style="font-family:monospace;font-size:20px;font-weight:800;letter-spacing:0.22em;">------</span>
+                  <div style="display:flex;gap:6px;">
+                    <button type="button" class="mini-text-btn" id="fb-copy-code-btn">Copy Code</button>
+                    <button type="button" class="mini-text-btn" id="fb-copy-link-btn">Copy Link</button>
+                  </div>
+                </div>
+                <span class="sub-caption" style="display:block;margin-top:4px;">Enter this 6-character code in the phone app (single-use, expires in 10 min).</span>
+              </div>
+              <div class="action-btn-grid" style="margin-top:8px;">
+                <button type="button" class="tactile-btn secondary" id="fb-unlink-btn">Disconnect</button>
+                <button type="button" class="tactile-btn secondary" id="phone-export-btn-linked">Export JSON</button>
+              </div>
             </div>
           </div>
 
@@ -436,7 +423,7 @@
             <div class="feature-card-header">
               <div class="feature-title-wrap">
                 <span class="feature-title">Backup &amp; Reset</span>
-                <span class="feature-desc" id="backup-status-msg">Export, restore hidden tasks, or reset settings</span>
+                <span class="feature-desc" id="backup-status-msg">Export, restore completed tasks, or reset settings</span>
               </div>
             </div>
             <div class="action-btn-grid" style="margin-top:8px;">
@@ -445,7 +432,7 @@
               <input type="file" id="import-all-input" accept=".json,application/json" style="display:none;">
             </div>
             <div class="action-btn-grid" style="margin-top:8px;">
-              <button type="button" class="tactile-btn secondary" id="restore-tasks-btn">Restore Hidden Tasks</button>
+              <button type="button" class="tactile-btn secondary" id="restore-tasks-btn">Restore Completed Tasks</button>
               <button id="reset-btn" class="tactile-btn reset-hold-btn" type="button" title="Hold 2.5s to wipe all settings">
                 <span class="reset-progress-fill"></span>
                 <span class="reset-btn-text">Hold: Full Reset</span>
@@ -454,7 +441,7 @@
           </div>
 
           <div style="text-align:center;padding:4px 0 8px;">
-            <span class="version-badge" id="version-badge">v1.2.24</span>
+            <span class="version-badge" id="version-badge">v1.2.36</span>
           </div>
         </div>
       </section>

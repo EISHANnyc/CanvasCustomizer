@@ -883,7 +883,7 @@ input[type="range"]::-webkit-slider-thumb:hover {
   top: 0 !important;
   left: 0 !important;
   bottom: 0 !important;
-  width: 0% !important;
+  width: 0%;
   background: linear-gradient(90deg, rgba(255, 69, 58, 0.28), rgba(255, 69, 58, 0.55)) !important;
   pointer-events: none !important;
   z-index: 0 !important;
@@ -1325,65 +1325,6 @@ input[type="range"]::-webkit-slider-thumb:hover {
   max-width: 170px;
 }
 
-.what-if-calc-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.what-if-inputs-row {
-  display: flex;
-  gap: 8px;
-}
-
-.what-if-field {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.what-if-field .sub-caption {
-  font-size: 9.5px;
-  color: var(--p-text-2);
-  white-space: nowrap;
-}
-
-.vibe-number-input {
-  width: 100%;
-  background: var(--p-surface);
-  border: 1px solid var(--p-border-strong);
-  color: var(--p-text);
-  padding: 5px 8px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  outline: none;
-  transition: border-color 0.14s ease;
-  font-variant-numeric: tabular-nums;
-}
-
-.vibe-number-input:focus {
-  border-color: var(--p-accent);
-}
-
-.what-if-result-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 10px;
-  background: var(--p-pill-bg);
-  border-radius: 8px;
-  border: 1px solid var(--p-border);
-}
-
-.what-if-result-badge {
-  font-size: 13px;
-  font-weight: 750;
-  color: var(--p-accent);
-  font-variant-numeric: tabular-nums;
-}
-
 /* ── Design Craft Polish ──────────────────────────────────── */
 .feature-title,
 .brand-title {
@@ -1646,9 +1587,26 @@ body.options-page .popup-content-body {
   border-color: var(--p-text);
   box-shadow: 0 0 0 2px var(--p-surface), 0 0 0 4px var(--swatch, #E57B60);
 }
-.tactile-btn:active,
-.popup-nav-tab:active,
-.mode-toggle-btn:active,
-.icon-gear-btn:active {
-  transform: scale(0.96);
+@media (prefers-reduced-motion: reduce) {
+  .tactile-btn,
+  .mode-toggle-btn,
+  .shortcut-btn,
+  .mini-text-btn,
+  .popup-nav-tab,
+  .icon-gear-btn,
+  .accent-dot-btn,
+  .theme-compact-card {
+    transition: none !important;
+  }
+  .tactile-btn:active,
+  .mode-toggle-btn:active,
+  .shortcut-btn:active,
+  .mini-text-btn:active,
+  .popup-nav-tab:active,
+  .icon-gear-btn:active,
+  .accent-dot-btn:active,
+  .accent-dot-btn:hover,
+  .theme-compact-card:active {
+    transform: none !important;
+  }
 }

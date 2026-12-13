@@ -1025,8 +1025,8 @@ body:has([data-testid*="quiz"]) #content-wrapper {
   display: block !important;
 }
 
-/* On pages WITHOUT the duo (like modules, grades): Collapse right-side-wrapper completely */
-#right-side-wrapper:not(:has(.vibe-sidebar-duo)):not(:has(#quiz-timer-wrapper)):not(:has(.time_running)):not(:has(.countdown_timer)):not(:has(#student-grades-right-content)):not(:has(#submission_details)):not(:has(#add_comment_form)):not(:has(#sidebar_content)):not(:has(.submission-details-comments)):not(:has(#submission_comment_list)) {
+/* On pages WITHOUT the duo (like modules, grades): Collapse empty right-side-wrapper while preserving Calendar/Profile/Syllabus controls */
+body:not(.calendar):not(.profile_settings):not(.syllabus) #right-side-wrapper:not(:has(.vibe-sidebar-duo)):not(:has(#quiz-timer-wrapper)):not(:has(.time_running)):not(:has(.countdown_timer)):not(:has(#student-grades-right-content)):not(:has(#submission_details)):not(:has(#add_comment_form)):not(:has(#sidebar_content)):not(:has(.submission-details-comments)):not(:has(#submission_comment_list)):not(:has(.mini_month)):not(:has(#minical)):not(:has(#context-list-holder)):not(:has(.button-sidebar-wide)) {
   display: none !important;
   width: 0 !important;
   min-width: 0 !important;
@@ -1088,15 +1088,13 @@ body[class*="quizzes"] #right-side-wrapper {
   fill: currentColor !important;
 }
 
-#add_comment_form img,
-#submission_details .add_media_comment img,
-.submission-details-comments img {
+#add_comment_form img:not(.avatar):not([src*="avatar"]):not([src*="files"]),
+#submission_details .add_media_comment img:not(.avatar):not([src*="avatar"]):not([src*="files"]) {
   opacity: 0.78 !important;
 }
 
-.vibe-theme-dark #add_comment_form img,
-.vibe-theme-dark #submission_details .add_media_comment img,
-.vibe-theme-dark .submission-details-comments img {
+.vibe-theme-dark #add_comment_form img:not(.avatar):not([src*="avatar"]):not([src*="files"]),
+.vibe-theme-dark #submission_details .add_media_comment img:not(.avatar):not([src*="avatar"]):not([src*="files"]) {
   filter: brightness(0) invert(1) opacity(0.88) !important;
 }
 
@@ -2684,7 +2682,7 @@ html.vibe-theme-dark .vibe-dashboard-page #right-side .button-sidebar-wide, html
   opacity: 0 !important;
 }
 
-.vibe-minimal-row.vibe-row-completed {
+.vibe-minimal-row.vibe-row-completed:not(.vibe-row-completing) {
   block-size: 0 !important;
   max-height: 0 !important;
   margin-top: 0 !important;
@@ -2813,7 +2811,7 @@ html.vibe-theme-dark .vibe-dashboard-page #right-side .button-sidebar-wide, html
   padding: 8px 10px !important;
   border-radius: 12px !important;
   background: var(--bccards, var(--bcbackground-1, #1f1b24)) !important;
-  border: 1px solid color-mix(in srgb, var(--bcaccent-0, #e57b60) 45%, var(--bcborders, rgba(255, 255, 255, 0.16))) !important;
+  border: 1px solid color-mix(in srgb, var(--bcaccent, #e57b60) 45%, var(--bcborders, rgba(255, 255, 255, 0.16))) !important;
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.34), 0 2px 8px rgba(0, 0, 0, 0.2) !important;
   box-sizing: border-box !important;
   margin: 0 !important;
@@ -3113,7 +3111,6 @@ a.fc-event,
    ========================================================================== */
 body[class*="context-course"] #left-side,
 body.context-course #left-side,
-body.with-left-side #left-side,
 #left-side.ic-app-course-menu {
   display: none !important;
 }
@@ -3617,8 +3614,14 @@ div[role="columnheader"],
 .ef-item-row > div,
 table.ic-Table td,
 table.ic-Table th,
-table td,
-table th {
+table#files-table td,
+table#files-table th,
+table[class*="-view-table"] td,
+table[class*="-view-table"] th,
+.submission-details-table td,
+.submission-details-table th,
+table.roster td,
+table.roster th {
   border-top: none !important;
   border-left: none !important;
   border-right: none !important;
@@ -3636,7 +3639,10 @@ div[role="row"],
 div[class*="css-"][role="row"],
 [class*="FileRow"],
 table.ic-Table tbody tr,
-table tbody tr {
+table#files-table tbody tr,
+table[class*="-view-table"] tbody tr,
+.submission-details-table tbody tr,
+table.roster tbody tr {
   background-color: var(--bcbackground-0) !important;
   background: var(--bcbackground-0) !important;
   color: var(--bctext-0) !important;
@@ -3654,7 +3660,10 @@ table tbody tr {
 div[role="row"]:hover,
 [class*="FileRow"]:hover,
 table.ic-Table tbody tr:hover,
-table tbody tr:hover {
+table#files-table tbody tr:hover,
+table[class*="-view-table"] tbody tr:hover,
+.submission-details-table tbody tr:hover,
+table.roster tbody tr:hover {
   background-color: var(--bcbackground-1, rgba(255, 255, 255, 0.05)) !important;
   background: var(--bcbackground-1, rgba(255, 255, 255, 0.05)) !important;
 }
@@ -3663,8 +3672,11 @@ table tbody tr:hover {
 .ReactVirtualized__Table__headerRow,
 div[role="row"].ReactVirtualized__Table__headerRow,
 div[role="columnheader"],
-table thead th,
-table.ic-Table thead th {
+table.ic-Table thead th,
+table#files-table thead th,
+table[class*="-view-table"] thead th,
+.submission-details-table thead th,
+table.roster thead th {
   background-color: var(--bcbackground-1, rgba(255, 255, 255, 0.06)) !important;
   background: var(--bcbackground-1, rgba(255, 255, 255, 0.06)) !important;
   color: var(--bctext-1) !important;
@@ -5183,9 +5195,9 @@ table.rubric_table caption,
   color: var(--bclinks, var(--bctext-0)) !important;
 }
 
-.vibe-theme-dark #add_comment_form img,
+.vibe-theme-dark #add_comment_form img:not(.avatar):not([src*="avatar"]):not([src*="files"]),
 .vibe-theme-dark #add_comment_form [class*="ui-icon"],
-.vibe-theme-dark #submission_details img,
+.vibe-theme-dark #submission_details img:not(.avatar):not([src*="avatar"]):not([src*="files"]),
 .vibe-theme-dark #submission_details [class*="ui-icon"] {
   filter: brightness(0) invert(1) opacity(0.88) !important;
 }
@@ -5321,8 +5333,6 @@ textarea[placeholder*="Comment"]:focus {
 }
 
 /* ==========================================================================
-   Canvas Sticky Bottom Student Action Footer Bar (New Attempt / Submissions)
-/* ==========================================================================
    File Tables, Submission Details & InstUI Data Grids
    ========================================================================== */
 table[class*="-view-table"],
@@ -5388,8 +5398,24 @@ th[scope="row"],
 th[scope="col"],
 .submission-details-table td,
 .submission-details-table th,
-table tr td,
-table tr th,
+table.ic-Table tr td,
+table.ic-Table tr th,
+table#files-table tr td,
+table#files-table tr th,
+table[class*="-view-table"] tr td,
+table[class*="-view-table"] tr th,
+#my_courses_table tr td,
+#my_courses_table tr th,
+#past_enrollments_table tr td,
+#past_enrollments_table tr th,
+#future_enrollments_table tr td,
+#future_enrollments_table tr th,
+#minical td,
+#minical th,
+.mini_month td,
+.mini_month th,
+.ui-datepicker-calendar td,
+.ui-datepicker-calendar th,
 table.summary td,
 table.summary th {
   background-color: var(--bcbackground-1) !important;
@@ -5398,11 +5424,9 @@ table.summary th {
   border-color: var(--bcborders) !important;
 }
 
-table tr th *,
 th[class*="rowHeader"] *,
 th[class*="columnHeader"] *,
-[class*="-view-cell"] *,
-table tr td * {
+[class*="-view-cell"] * {
   color: var(--bctext-0) !important;
 }
 
@@ -6048,8 +6072,7 @@ html.vibe-has-wallpaper body.vibe-inbox-page .messaging-wrapper {
 
 /* Inbox Active Row Glow & Text */
 html.vibe-theme-dark .message-list .active,
-html.vibe-theme-dark .message-list [aria-selected="true"],
-html.vibe-theme-dark [class*="selected"] {
+html.vibe-theme-dark .message-list [aria-selected="true"] {
   background-color: var(--bcaccent) !important;
   color: #ffffff !important;
 }
@@ -7200,8 +7223,8 @@ div:has(> iframe[src*="quiz"]) {
   float: none !important;
 }
 
-#not_right_side:has(#right-side-wrapper:has(#submission_details)),
-#not_right_side:has(#right-side-wrapper:has(#add_comment_form)) {
+#not_right_side:has(#right-side-wrapper #submission_details),
+#not_right_side:has(#right-side-wrapper #add_comment_form) {
   display: flex !important;
   flex-direction: row !important;
   gap: 24px !important;
@@ -7607,7 +7630,23 @@ body[class*="calendar"] #content {
   background: var(--bccards, var(--bcbackground-1)) !important;
 }
 
-/* Week & Month view: transparent skeletons/slats so vertical dividers span every row cleanly */
+/* Week & Month view: theme FullCalendar tables/cells cleanly so dark & light modes never leak white */
+#calendar-app .fc-view-container table,
+#calendar-app .fc-view-container thead,
+#calendar-app .fc-view-container tbody,
+#calendar-app .fc-view-container tr,
+#calendar-app .fc-view-container td,
+#calendar-app .fc-view-container th,
+#calendar-app .fc-widget-content,
+#calendar-app .fc-widget-header,
+#calendar-app .fc-day-grid,
+#calendar-app .fc-day-grid .fc-bg,
+#calendar-app .fc-day-grid .fc-bg td,
+#calendar-app .fc-time-grid .fc-bg td,
+#calendar-app .fc-row,
+#calendar-app .fc-axis,
+#calendar-app .fc-day,
+#calendar-app .fc-divider,
 #calendar-app .fc-scroller,
 #calendar-app .fc-time-grid-container,
 #calendar-app .fc-time-grid,
@@ -7623,6 +7662,17 @@ body[class*="calendar"] #content {
 #calendar-app .fc-content-skeleton th {
   background: transparent !important;
   background-color: transparent !important;
+  color: var(--bctext-0) !important;
+  border-color: var(--bcborders, rgba(128, 128, 128, 0.16)) !important;
+}
+#calendar-app .fc-axis {
+  color: var(--bctext-1) !important;
+}
+#calendar-app .fc-time-grid .fc-bg td.fc-today,
+#calendar-app .fc-day-grid .fc-bg td.fc-today,
+#calendar-app .fc-state-highlight {
+  background: color-mix(in srgb, var(--bcaccent, #6ea8fe) 9%, transparent) !important;
+  background-color: color-mix(in srgb, var(--bcaccent, #6ea8fe) 9%, transparent) !important;
 }
 #calendar-app .fc-time-grid .fc-bg,
 #calendar-app .fc-time-grid .fc-bg table,
@@ -7736,7 +7786,6 @@ html.vibe-theme-light div.ui-dialog.ui-widget-content,
 div.ui-dialog:has(.edit_calendar_event_form),
 div.ui-dialog:has(.edit_planner_note_form),
 div.ui-dialog:has(#edit_event_tabs) {
-  max-width: min(460px, 94vw) !important;
   background: var(--bccards, var(--bcbackground-1)) !important;
   background-color: var(--bccards, var(--bcbackground-1)) !important;
   color: var(--bctext-0) !important;
@@ -7744,6 +7793,11 @@ div.ui-dialog:has(#edit_event_tabs) {
   border-radius: var(--bc-card-radius, 16px) !important;
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.4) !important;
   overflow: hidden !important;
+}
+div.ui-dialog:has(.edit_calendar_event_form),
+div.ui-dialog:has(.edit_planner_note_form),
+div.ui-dialog:has(#edit_event_tabs) {
+  max-width: min(560px, 94vw) !important;
 }
 div.ui-dialog.ui-widget-content .ui-dialog-titlebar,
 div.ui-dialog.ui-widget-content .ui-dialog-content,
@@ -7836,6 +7890,10 @@ html.vibe-theme-dark iframe[src*="preview"] {
   color: var(--bctext-0) !important;
   padding: 2px 4px 8px !important;
 }
+html.vibe-theme-dark #ui-datepicker-div .ui-datepicker-prev .ui-icon,
+html.vibe-theme-dark #ui-datepicker-div .ui-datepicker-next .ui-icon {
+  filter: brightness(0) invert(1) opacity(0.88) !important;
+}
 #ui-datepicker-div table.ui-datepicker-calendar {
   width: 100% !important;
   table-layout: fixed !important;
@@ -7873,7 +7931,6 @@ html.vibe-theme-dark iframe[src*="preview"] {
 }
 
 /* /llm-council Apple-Style Fluid Motion (60fps+ Compositor-Only Springs) */
-.vibe-minimal-row,
 .vibe-course-nav-pill,
 .vibe-gpa-btn-primary,
 .vibe-gpa-btn-secondary,
@@ -8123,11 +8180,14 @@ html.vibe-theme-light .description.user_content p {
   color: var(--bctext-0, #29221C) !important;
 }
 
-html.vibe-theme-light [style*="color: rgb(226, 232, 240)"],
-html.vibe-theme-light [style*="color: #e2e8f0"],
-html.vibe-theme-light [style*="color: rgb(255, 255, 255)"],
-html.vibe-theme-light [style*="color: #ffffff"],
-html.vibe-theme-light [style*="color: #fff"] {
+html.vibe-theme-light .user_content [style*="color: rgb(226, 232, 240)"]:not([style*="background"]),
+html.vibe-theme-light .user_content [style*="color: #e2e8f0"]:not([style*="background"]),
+html.vibe-theme-light .user_content [style*="color: rgb(255, 255, 255)"]:not([style*="background"]),
+html.vibe-theme-light .user_content [style*="color: #ffffff"]:not([style*="background"]),
+html.vibe-theme-light .user_content [style*="color: #fff"]:not([style*="background"]),
+html.vibe-theme-light .assignment-description [style*="color: rgb(255, 255, 255)"]:not([style*="background"]),
+html.vibe-theme-light .assignment-description [style*="color: #ffffff"]:not([style*="background"]),
+html.vibe-theme-light .assignment-description [style*="color: #fff"]:not([style*="background"]) {
   color: var(--bctext-0, #29221C) !important;
 }
 
@@ -8536,7 +8596,7 @@ body.dashboard .ic-DashboardCard__box {
   margin-left: auto !important;
   font-size: 11.5px !important;
   font-weight: 600 !important;
-  color: var(--bcaccent-0, #e57b60) !important;
+  color: var(--bcaccent, #e57b60) !important;
 }
 .vibe-cal-chip {
   padding: 4px 10px !important;
@@ -8553,8 +8613,8 @@ body.dashboard .ic-DashboardCard__box {
   transform: scale(1.04) !important;
 }
 .vibe-cal-chip.active {
-  background: var(--bcaccent-0, #e57b60) !important;
-  border-color: var(--bcaccent-0, #e57b60) !important;
+  background: var(--bcaccent, #e57b60) !important;
+  border-color: var(--bcaccent, #e57b60) !important;
   color: #fff !important;
 }
 .vibe-cal-weekdays,
@@ -8590,10 +8650,10 @@ body.dashboard .ic-DashboardCard__box {
   opacity: 0.65 !important;
 }
 .vibe-cal-day.is-today {
-  border-color: var(--bcaccent-0, #e57b60) !important;
+  border-color: var(--bcaccent, #e57b60) !important;
 }
 .vibe-cal-day.is-selected {
-  background: var(--bcaccent-0, #e57b60) !important;
+  background: var(--bcaccent, #e57b60) !important;
   color: #fff !important;
   transform: scale(1.06) !important;
 }
@@ -8707,7 +8767,7 @@ body.dashboard .ic-DashboardCard__box {
   margin-top: 3px !important;
   padding: 2px 7px !important;
   border-radius: 6px !important;
-  background: color-mix(in srgb, var(--bcaccent-0, #e57b60) 12%, transparent) !important;
+  background: color-mix(in srgb, var(--bcaccent, #e57b60) 12%, transparent) !important;
   color: var(--bctext-1, #c8c8d4) !important;
   font-size: 10.5px !important;
   line-height: 1.35 !important;
@@ -8722,7 +8782,7 @@ body.dashboard .ic-DashboardCard__box {
   width: 5px !important;
   height: 5px !important;
   border-radius: 50% !important;
-  background: var(--bcaccent-0, #e57b60) !important;
+  background: var(--bcaccent, #e57b60) !important;
   flex-shrink: 0 !important;
 }
 
@@ -8738,7 +8798,7 @@ body.dashboard .ic-DashboardCard__box {
   transition: border-color 160ms var(--vibe-ease-out, ease-out), box-shadow 160ms var(--vibe-ease-out, ease-out) !important;
 }
 #vibe-page-note-card:focus-within {
-  border-color: var(--bcaccent-0, #e57b60) !important;
+  border-color: var(--bcaccent, #e57b60) !important;
 }
 .vibe-page-note-head {
   display: flex !important;
@@ -8755,7 +8815,7 @@ body.dashboard .ic-DashboardCard__box {
   font-weight: 700 !important;
   letter-spacing: 0.04em !important;
   text-transform: uppercase !important;
-  color: var(--bcaccent-0, #e57b60) !important;
+  color: var(--bcaccent, #e57b60) !important;
 }
 .vibe-page-note-status {
   font-size: 11px !important;
@@ -8779,7 +8839,7 @@ body.dashboard .ic-DashboardCard__box {
   font-family: inherit !important;
 }
 .vibe-page-note-input:focus {
-  border-color: var(--bcaccent-0, #e57b60) !important;
+  border-color: var(--bcaccent, #e57b60) !important;
 }
 .vibe-page-note-foot {
   display: flex !important;
@@ -8897,7 +8957,7 @@ body.dashboard .ic-DashboardCard__box {
   transition: background-color 140ms var(--vibe-ease-out, ease-out), color 140ms ease !important;
 }
 .vibe-ampm-opt.active {
-  background: var(--bcaccent-0, #e57b60) !important;
+  background: var(--bcaccent, #e57b60) !important;
   color: #fff !important;
 }
 
@@ -8908,11 +8968,18 @@ body.dashboard .ic-DashboardCard__box {
 }
 .vibe-minimal-row.vibe-row-completing {
   pointer-events: none !important;
-  transition: opacity 150ms ease-in, transform 170ms ease-in !important;
+  will-change: transform, opacity;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 200ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 .vibe-minimal-row.vibe-row-completing.is-collapsing {
   opacity: 0 !important;
-  transform: translate3d(20px, 0, 0) scale(0.97) !important;
+  transform: translate3d(22px, 0, 0) scale(0.96) !important;
+}
+.vibe-minimal-day-section.vibe-group-leaving {
+  pointer-events: none !important;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 200ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+  opacity: 0 !important;
+  transform: translate3d(14px, 0, 0) scale(0.98) !important;
 }
 @keyframes vibeTabReceivePulse {
   0% { transform: scale(1); }
@@ -9546,15 +9613,15 @@ html.vibe-theme-light #calendar-app .fc-agendaWeek-view .fc-day-grid .fc-bg td.v
   left: 0 !important;
   right: 0 !important;
   height: 1px !important;
-  background: color-mix(in srgb, var(--bcaccent, var(--bcaccent-0, #e57b60)) 22%, transparent) !important;
+  background: color-mix(in srgb, var(--bcaccent, var(--bcaccent, #e57b60)) 22%, transparent) !important;
   pointer-events: none !important;
   z-index: 6 !important;
 }
 .vibe-cal-now-line {
   position: absolute !important;
   height: 2px !important;
-  background: var(--bcaccent, var(--bcaccent-0, #e57b60)) !important;
-  box-shadow: 0 0 8px color-mix(in srgb, var(--bcaccent, var(--bcaccent-0, #e57b60)) 55%, transparent) !important;
+  background: var(--bcaccent, var(--bcaccent, #e57b60)) !important;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--bcaccent, var(--bcaccent, #e57b60)) 55%, transparent) !important;
   border-radius: 999px !important;
   pointer-events: none !important;
   z-index: 9 !important;
@@ -9568,7 +9635,7 @@ html.vibe-theme-light #calendar-app .fc-agendaWeek-view .fc-day-grid .fc-bg td.v
   height: 9px !important;
   transform: translateY(-50%) !important;
   border-radius: 50% !important;
-  background: var(--bcaccent, var(--bcaccent-0, #e57b60)) !important;
+  background: var(--bcaccent, var(--bcaccent, #e57b60)) !important;
   box-shadow: 0 0 0 2px var(--bccards, var(--bcbackground-1, #1e1a24)) !important;
 }
 
@@ -9611,13 +9678,13 @@ html.vibe-theme-light .ui-widget-overlay {
 .calendar_navigator .navigate_prev:hover,
 .calendar_navigator .navigate_next:hover,
 .calendar_navigator .navigate_today:hover {
-  color: var(--bcaccent, var(--bcaccent-0, #e57b60)) !important;
-  border-color: color-mix(in srgb, var(--bcaccent, var(--bcaccent-0, #e57b60)) 50%, transparent) !important;
-  background: color-mix(in srgb, var(--bcaccent, var(--bcaccent-0, #e57b60)) 14%, transparent) !important;
+  color: var(--bcaccent, var(--bcaccent, #e57b60)) !important;
+  border-color: color-mix(in srgb, var(--bcaccent, var(--bcaccent, #e57b60)) 50%, transparent) !important;
+  background: color-mix(in srgb, var(--bcaccent, var(--bcaccent, #e57b60)) 14%, transparent) !important;
 }
 #create_new_event_link {
-  background: var(--bcaccent, var(--bcaccent-0, #e57b60)) !important;
-  border-color: var(--bcaccent, var(--bcaccent-0, #e57b60)) !important;
+  background: var(--bcaccent, var(--bcaccent, #e57b60)) !important;
+  border-color: var(--bcaccent, var(--bcaccent, #e57b60)) !important;
   color: #ffffff !important;
 }
 #create_new_event_link:hover {
@@ -9708,6 +9775,12 @@ div:has(> [class*="calendar__navigation"]) {
 [class*="calendarDay--selected"] [class*="calendarDay__day"] {
   background: var(--bcaccent, #e57b60) !important;
   color: #ffffff !important;
+}
+[class*="calendarDay--outsideMonth"] [class*="calendarDay__day"] {
+  opacity: 0.42 !important;
+}
+[class*="popover__arrow"] {
+  display: none !important;
 }
 
 /* Edit Event InstUI Select / Time dropdown listbox (eliminates bright white menu) */
@@ -9809,7 +9882,7 @@ button.ui-datepicker-trigger.btn svg,
   max-width: 640px !important;
   padding: 20px 22px !important;
 }
-/* 100% solid crisp popups with clean elevation shadow (no fake blur halo) */
+/* 100% solid crisp popups with clean elevation shadow (preserves scroll/clip per surface) */
 .vibe-qs-backdrop .vibe-qs-box,
 #vibe-custom-task-backdrop .vibe-task-modal-box,
 #vibe-quick-note-backdrop .vibe-task-modal-box,
@@ -9822,9 +9895,8 @@ div.ui-dialog.ui-widget-content,
   background-color: var(--bccards, var(--bcbackground-1, #1e1a24)) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border: 1px solid var(--bcborders, rgba(255, 255, 255, 0.14)) !important;
   box-shadow: 0 22px 54px rgba(0, 0, 0, 0.52), 0 4px 14px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
-  overflow: visible !important;
 }
 html.vibe-theme-light .vibe-qs-backdrop .vibe-qs-box,
 html.vibe-theme-light #vibe-custom-task-backdrop .vibe-task-modal-box,
@@ -9856,8 +9928,8 @@ html.vibe-theme-light .vibe-undo-toast {
 .vibe-feed-cal-link:hover,
 #vibe-cal-prev:hover,
 #vibe-cal-next:hover {
-  color: var(--bcaccent, var(--bcaccent-0, #e57b60)) !important;
-  background: color-mix(in srgb, var(--bcaccent, var(--bcaccent-0, #e57b60)) 14%, transparent) !important;
+  color: var(--bcaccent, var(--bcaccent, #e57b60)) !important;
+  background: color-mix(in srgb, var(--bcaccent, var(--bcaccent, #e57b60)) 14%, transparent) !important;
 }
 #vibe-todo-restore-btn svg {
   transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1) !important;
@@ -9887,6 +9959,84 @@ html.vibe-theme-light .vibe-undo-toast {
 }
 .vibe-task-modal-close:hover svg {
   transform: rotate(90deg) !important;
+}
+/* Calendar popover & Edit Event dialog close X: same red hover pill + 90deg spin */
+.event-details[id^="popover-"] .popover_close,
+.event-details[id^="popover-"] .x-close-link,
+.event-details[id^="popover-"] button[aria-label="Close"],
+div.ui-dialog.ui-widget-content .ui-dialog-titlebar-close {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 30px !important;
+  height: 30px !important;
+  padding: 0 !important;
+  line-height: 0 !important;
+  text-decoration: none !important;
+  border: none !important;
+  background: transparent !important;
+  color: var(--bctext-1, #b8bcc8) !important;
+  border-radius: max(6px, calc(var(--bc-card-radius, 14px) - 6px)) !important;
+  cursor: pointer !important;
+  transition: color 150ms ease, background-color 150ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.event-details[id^="popover-"] .popover_close:hover,
+.event-details[id^="popover-"] .x-close-link:hover,
+.event-details[id^="popover-"] button[aria-label="Close"]:hover,
+div.ui-dialog.ui-widget-content .ui-dialog-titlebar-close:hover {
+  color: #f87171 !important;
+  background: rgba(248, 113, 113, 0.14) !important;
+  opacity: 1 !important;
+}
+.event-details[id^="popover-"] .popover_close:active,
+.event-details[id^="popover-"] .x-close-link:active,
+.event-details[id^="popover-"] button[aria-label="Close"]:active,
+div.ui-dialog.ui-widget-content .ui-dialog-titlebar-close:active {
+  transform: scale(0.92) !important;
+}
+.event-details[id^="popover-"] .popover_close i,
+.event-details[id^="popover-"] .popover_close svg,
+.event-details[id^="popover-"] .popover_close::before,
+.event-details[id^="popover-"] .x-close-link i,
+.event-details[id^="popover-"] .x-close-link svg,
+.event-details[id^="popover-"] .x-close-link::before,
+.event-details[id^="popover-"] button[aria-label="Close"] svg,
+div.ui-dialog.ui-widget-content .ui-dialog-titlebar-close i,
+div.ui-dialog.ui-widget-content .ui-dialog-titlebar-close svg,
+div.ui-dialog.ui-widget-content .ui-dialog-titlebar-close .ui-icon,
+div.ui-dialog.ui-widget-content .ui-dialog-titlebar-close::before {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.event-details[id^="popover-"] .popover_close:hover i,
+.event-details[id^="popover-"] .popover_close:hover svg,
+.event-details[id^="popover-"] .popover_close:hover::before,
+.event-details[id^="popover-"] .x-close-link:hover i,
+.event-details[id^="popover-"] .x-close-link:hover svg,
+.event-details[id^="popover-"] .x-close-link:hover::before,
+.event-details[id^="popover-"] button[aria-label="Close"]:hover svg,
+div.ui-dialog.ui-widget-content .ui-dialog-titlebar-close:hover i,
+div.ui-dialog.ui-widget-content .ui-dialog-titlebar-close:hover svg,
+div.ui-dialog.ui-widget-content .ui-dialog-titlebar-close:hover .ui-icon,
+div.ui-dialog.ui-widget-content .ui-dialog-titlebar-close:hover::before {
+  transform: rotate(90deg) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-details[id^="popover-"] .popover_close:hover i,
+  .event-details[id^="popover-"] .popover_close:hover svg,
+  .event-details[id^="popover-"] .popover_close:hover::before,
+  .event-details[id^="popover-"] .x-close-link:hover i,
+  .event-details[id^="popover-"] .x-close-link:hover svg,
+  .event-details[id^="popover-"] .x-close-link:hover::before,
+  .event-details[id^="popover-"] button[aria-label="Close"]:hover svg,
+  div.ui-dialog.ui-widget-content .ui-dialog-titlebar-close:hover i,
+  div.ui-dialog.ui-widget-content .ui-dialog-titlebar-close:hover svg,
+  div.ui-dialog.ui-widget-content .ui-dialog-titlebar-close:hover .ui-icon,
+  div.ui-dialog.ui-widget-content .ui-dialog-titlebar-close:hover::before {
+    transform: none !important;
+  }
 }
 #vibe-todo-add-btn svg,
 .vibe-edit-nick-btn svg {
@@ -10212,17 +10362,17 @@ body:has(#calendar-app) #agenda:active,
   text-align: center !important;
 }
 
-/* Calendar Edit Event, My To Do & More Options full dark/light polish */
-#edit_event input[type="text"],
+/* Calendar Edit Event, My To Do & More Options full dark/light polish (skip InstUI facade inner inputs) */
+#edit_event input[type="text"]:not([class*="textInput"]):not([class*="TextInput"]),
 #edit_event select,
 #edit_event textarea,
-.edit_calendar_event_form input[type="text"],
+.edit_calendar_event_form input[type="text"]:not([class*="textInput"]):not([class*="TextInput"]),
 .edit_calendar_event_form select,
 .edit_calendar_event_form textarea,
-.edit_planner_note_form input[type="text"],
+.edit_planner_note_form input[type="text"]:not([class*="textInput"]):not([class*="TextInput"]),
 .edit_planner_note_form select,
 .edit_planner_note_form textarea,
-#edit_calendar_event_form_holder input[type="text"],
+#edit_calendar_event_form_holder input[type="text"]:not([class*="textInput"]):not([class*="TextInput"]),
 #edit_calendar_event_form_holder select,
 #edit_calendar_event_form_holder textarea {
   background: var(--bcbackground-0, #18181b) !important;
@@ -10313,12 +10463,12 @@ div.ui-dialog.ui-widget-content {
 }
 .vibe-minimal-edit:hover,
 .vibe-note-btn:hover {
-  color: var(--bcaccent-0, #e57b60) !important;
+  color: var(--bcaccent, #e57b60) !important;
   background: var(--bcbackground-1, rgba(255, 255, 255, 0.08)) !important;
   transform: scale(1.1) !important;
 }
 .vibe-note-btn.has-note {
-  color: var(--bcaccent-0, #e57b60) !important;
+  color: var(--bcaccent, #e57b60) !important;
 }
 .vibe-note-textarea {
   width: 100% !important;
@@ -10335,7 +10485,7 @@ div.ui-dialog.ui-widget-content {
   outline: none !important;
 }
 .vibe-note-textarea:focus {
-  border-color: var(--bcaccent-0, #e57b60) !important;
+  border-color: var(--bcaccent, #e57b60) !important;
 }
 .vibe-task-modal-row {
   display: flex !important;
@@ -10459,7 +10609,7 @@ div.ui-dialog.ui-widget-content {
 #context_modules .context_module:nth-of-type(n+4),
 #context_modules .item-group-condensed:nth-of-type(n+4) {
   content-visibility: auto;
-  contain-intrinsic-size: auto none auto 320px;
+  contain-intrinsic-size: auto 320px;
 }
 
 @supports not (content-visibility: auto) {

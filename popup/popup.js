@@ -1,14 +1,61 @@
 document.addEventListener('DOMContentLoaded', function() {
 
-  // ── Auto-Restore Recovered Presets if storage is fresh ──
-  try {
-    chrome.storage.local.get(['saved_user_palettes'], function(seedCheck) {
-      if (!seedCheck.saved_user_palettes || !seedCheck.saved_user_palettes.length) {
-        var defaultPalettes = (typeof DEFAULT_SAVED_PALETTES !== 'undefined' ? DEFAULT_SAVED_PALETTES : []);
-        chrome.storage.local.set({ saved_user_palettes: defaultPalettes });
-      }
-    });
-  } catch(e) {}
+  var isOptionsSurface = document.body.classList.contains('options-page');
+
+  function parseIntOrDefault(val, fallback) {
+    var n = parseInt(val, 10);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  function isSafeImageUrl(url) {
+    if (!url || typeof url !== 'string') return false;
+    var u = url.trim();
+    if (!u || /["'()\r\n\\]/.test(u)) return false;
+    return /^https?:\/\//i.test(u) || /^data:image\/[a-z0-9.+-]+;base64,/i.test(u);
+  }
+
+  function downloadJsonBlob(filename, obj) {
+    var blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.setAttribute('href', url);
+    a.setAttribute('download', filename);
+    a.click();
+    setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function compressImageFile(file, maxDim, quality, cb) {
+    var reader = new FileReader();
+    reader.onload = function(evt) {
+      var rawUrl = evt.target.result;
+      var img = new Image();
+      img.onload = function() {
+        try {
+          var w = img.naturalWidth || img.width;
+          var h = img.naturalHeight || img.height;
+          if (w > maxDim || h > maxDim) {
+            var scale = maxDim / Math.max(w, h);
+            w = Math.max(1, Math.round(w * scale));
+            h = Math.max(1, Math.round(h * scale));
+          }
+          var cvs = document.createElement('canvas');
+          cvs.width = w;
+          cvs.height = h;
+          cvs.getContext('2d').drawImage(img, 0, 0, w, h);
+          var compressed = cvs.toDataURL('image/webp', quality || 0.82);
+          if (!compressed || !compressed.startsWith('data:image/webp')) {
+            compressed = cvs.toDataURL('image/jpeg', quality || 0.82);
+          }
+          cb(compressed.length < rawUrl.length ? compressed : rawUrl);
+        } catch (err) {
+          cb(rawUrl);
+        }
+      };
+      img.onerror = function() { cb(rawUrl); };
+      img.src = rawUrl;
+    };
+    reader.readAsDataURL(file);
+  }
 
   var groupList = document.getElementById('theme-group-list');
   var radiusSlider = document.getElementById('radius-slider');
@@ -48,7 +95,18 @@ document.addEventListener('DOMContentLoaded', function() {
   var sidebarBgBlurSlider = document.getElementById('sidebar-bg-blur-slider');
   var sidebarBgBlurVal = document.getElementById('sidebar-bg-blur-val');
 
-  var presets = (typeof PRESETS !== 'undefined') ? PRESETS : {};
+  var builtinPresetIds = (typeof PRESETS !== 'undefined') ? Object.keys(PRESETS) : [];
+  var presets = {};
+  if (typeof PRESETS !== 'undefined') {
+    Object.keys(PRESETS).forEach(function(k) {
+      presets[k] = Object.assign({}, PRESETS[k], { colors: Object.assign({}, PRESETS[k].colors) });
+    });
+  }
+  function mergeCustomThemeColors(presetId) {
+    if (customThemeColors && customThemeColors[presetId] && presets[presetId] && presets[presetId].colors) {
+      presets[presetId].colors = Object.assign({}, presets[presetId].colors, customThemeColors[presetId]);
+    }
+  }
   var activePresetId = 'linen-day';
   var customThemeColors = null;
   var openCustomDotIndex = null;
@@ -89,7 +147,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   try {
     var savedTab = localStorage.getItem(tabStorageKey);
-    if (savedTab) {
+    if (savedTab && /^[a-z0-9_-]{1,24}$/i.test(savedTab)) {
       var targetTab = document.querySelector('.popup-nav-tab[data-tab="' + savedTab + '"]');
       if (targetTab) targetTab.click();
     }
@@ -248,7 +306,8 @@ document.addEventListener('DOMContentLoaded', function() {
       chrome.storage.local.set({ custom_theme_colors: customThemeColors });
     }
     if (activePresetId === pId) {
-      if(customThemeColors && customThemeColors[activePresetId]) { presets[activePresetId] = customThemeColors[activePresetId]; } applyPopupTheme(activePresetId);
+      mergeCustomThemeColors(activePresetId);
+      applyPopupTheme(activePresetId);
     }
     renderGroups();
   }
@@ -280,7 +339,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (activePresetId && activePresetId.indexOf('custom') !== -1 && customThemeColors[activePresetId]) {
       Object.assign(customThemeColors, customThemeColors[activePresetId]);
-      if(customThemeColors && customThemeColors[activePresetId]) { presets[activePresetId] = customThemeColors[activePresetId]; } applyPopupTheme(activePresetId);
+      mergeCustomThemeColors(activePresetId);
+      applyPopupTheme(activePresetId);
     }
 
     if (changed && typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
@@ -554,7 +614,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     chrome.storage.local.set({ custom_theme_colors: customThemeColors });
                   }
                   openCustomDotIndex = null;
-                  if(customThemeColors && customThemeColors[activePresetId]) { presets[activePresetId] = customThemeColors[activePresetId]; } applyPopupTheme(activePresetId);
+                  mergeCustomThemeColors(activePresetId);
+                  applyPopupTheme(activePresetId);
                   renderGroups();
                 });
                 suggRow.appendChild(sDot);
@@ -581,7 +642,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
                   chrome.storage.local.set({ custom_theme_colors: customThemeColors });
                 }
-                if(customThemeColors && customThemeColors[activePresetId]) { presets[activePresetId] = customThemeColors[activePresetId]; } applyPopupTheme(activePresetId);
+                mergeCustomThemeColors(activePresetId);
+                applyPopupTheme(activePresetId);
               });
               colorInput.addEventListener('change', function() {
                 openCustomDotIndex = null;
@@ -628,7 +690,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     chrome.storage.local.set({ custom_theme_colors: customThemeColors });
                   }
                   openCustomDotIndex = null;
-                  if(customThemeColors && customThemeColors[activePresetId]) { presets[activePresetId] = customThemeColors[activePresetId]; } applyPopupTheme(activePresetId);
+                  mergeCustomThemeColors(activePresetId);
+                  applyPopupTheme(activePresetId);
                   renderGroups();
                 } else {
                   hexInp.style.borderColor = '#FF453A';
@@ -854,9 +917,12 @@ document.addEventListener('DOMContentLoaded', function() {
     chrome.storage.onChanged.addListener(function(changes, area) {
       if (area !== 'local') return;
       if (changes.active_preset && changes.active_preset.newValue && presets[changes.active_preset.newValue]) {
-        activePresetId = changes.active_preset.newValue;
-        applyPopupTheme(activePresetId);
-        renderGroups();
+        if (changes.active_preset.newValue !== activePresetId) {
+          activePresetId = changes.active_preset.newValue;
+          mergeCustomThemeColors(activePresetId);
+          applyPopupTheme(activePresetId);
+          renderGroups();
+        }
       }
       if (changes.vibe_theme_shortcut && changes.vibe_theme_shortcut.newValue && changes.vibe_theme_shortcut.newValue.code) {
         currentThemeShortcut = changes.vibe_theme_shortcut.newValue;
@@ -874,17 +940,28 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
-  // ── Sync to Phone (Canvas Reminder) ────────────────────────
-  var phoneIpInput = document.getElementById('phone-sync-ip');
-  var phoneTokenInput = document.getElementById('phone-sync-token');
+  // ── Sync to Phone (Firebase Anonymous Auth + Firestore primary, LAN/USB :8787 fallback) ──
+  var fbStatusPill = document.getElementById('fb-status-pill');
+  var fbUnlinkedPanel = document.getElementById('fb-unlinked-panel');
+  var fbLinkedPanel = document.getElementById('fb-linked-panel');
+  var fbConfigInput = document.getElementById('fb-config-input');
+  var fbEnableBtn = document.getElementById('fb-enable-btn');
+  var fbPairBtn = document.getElementById('fb-pair-btn');
+  var fbUnlinkBtn = document.getElementById('fb-unlink-btn');
+  var fbPairResult = document.getElementById('fb-pair-result');
+  var fbPairCodeDisplay = document.getElementById('fb-pair-code-display');
+  var fbCopyCodeBtn = document.getElementById('fb-copy-code-btn');
+  var fbCopyLinkBtn = document.getElementById('fb-copy-link-btn');
+  var openSyncOptionsBtn = document.getElementById('open-sync-options-btn');
+  var popupSyncFooterRow = document.getElementById('popup-sync-footer-row');
+
   var phoneSyncBtn = document.getElementById('phone-sync-btn');
   var phoneExportBtn = document.getElementById('phone-export-btn');
-  var phoneCopyTokenBtn = document.getElementById('phone-copy-token-btn');
-  var phoneNewCodeBtn = document.getElementById('phone-new-code-btn');
-  var phoneAutosyncToggle = document.getElementById('phone-autosync-toggle');
+  var phoneExportBtnLinked = document.getElementById('phone-export-btn-linked');
   var phoneSyncStatus = document.getElementById('phone-sync-status');
 
-  var phoneCodeBadge = document.getElementById('phone-code-badge');
+  var fbIsLinked = false;
+  var lastFbPair = null;
 
   function setPhoneStatus(msg, isError) {
     if (!phoneSyncStatus) return;
@@ -892,205 +969,241 @@ document.addEventListener('DOMContentLoaded', function() {
     phoneSyncStatus.style.color = isError ? '#ef4444' : '';
   }
 
-  function generateHexToken() {
-    var alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-    var arr = new Uint8Array(6);
-    crypto.getRandomValues(arr);
-    return Array.from(arr, function(b) { return alphabet[b % alphabet.length]; }).join('');
+  function requestFirebasePermissions(done) {
+    done(true);
   }
 
-  function tryParseQrJson() {
-    if (!phoneTokenInput) return;
-    var raw = phoneTokenInput.value.trim();
-    if (raw.startsWith('{') && raw.endsWith('}')) {
-      try {
-        var parsed = JSON.parse(raw);
-        if (parsed && typeof parsed.token === 'string') {
-          phoneTokenInput.value = parsed.token.trim();
-          if (phoneIpInput && typeof parsed.ip === 'string' && parsed.ip.trim()) {
-            phoneIpInput.value = parsed.ip.trim();
-          }
-          setPhoneStatus('QR JSON loaded ✓', false);
-        }
-      } catch (e) { /* ignore partial JSON */ }
+  function formatLastSyncLabel(ts, count) {
+    if (!ts) return 'Connected · Ready to sync';
+    var mins = Math.max(0, Math.round((Date.now() - ts) / 60000));
+    var ago = mins < 1 ? 'just now' : (mins < 60 ? (mins + 'm ago') : (Math.round(mins / 60) + 'h ago'));
+    return 'Synced ' + ago + (count ? ' · ' + count + ' tasks' : '');
+  }
+
+  function renderFirebaseState(linked, projectId, lastSyncAt, lastSyncCount) {
+    fbIsLinked = !!linked;
+    if (fbStatusPill) fbStatusPill.textContent = fbIsLinked ? 'Connected' : 'Off';
+    if (fbUnlinkedPanel) fbUnlinkedPanel.style.display = fbIsLinked ? 'none' : 'block';
+    if (fbLinkedPanel) fbLinkedPanel.style.display = fbIsLinked ? 'block' : 'none';
+    if (!isOptionsSurface) {
+      if (fbEnableBtn) fbEnableBtn.style.display = fbIsLinked ? 'none' : 'block';
+      if (phoneSyncBtn) phoneSyncBtn.style.display = fbIsLinked ? 'block' : 'none';
+      if (fbPairBtn) fbPairBtn.style.display = fbIsLinked ? 'block' : 'none';
+      if (popupSyncFooterRow) popupSyncFooterRow.style.display = fbIsLinked ? 'flex' : 'none';
+    }
+    if (!fbIsLinked && fbPairResult) fbPairResult.style.display = 'none';
+    if (fbIsLinked) {
+      setPhoneStatus(formatLastSyncLabel(lastSyncAt, lastSyncCount), false);
+    } else {
+      setPhoneStatus('Not paired · Local-only until you connect', false);
     }
   }
 
-  var cachedPhoneCfg = { ip: '', token: '', autosync: false };
+  function refreshFirebaseStatus() {
+    if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) return;
+    chrome.runtime.sendMessage({ type: 'VIBE_FB_STATUS' }, function(resp) {
+      if (chrome.runtime.lastError || !resp || !resp.ok) return;
+      renderFirebaseState(resp.linked, resp.projectId, resp.lastSyncAt, resp.lastSyncCount);
+    });
+  }
+  refreshFirebaseStatus();
 
-  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-    chrome.storage.local.get(['vibe_phone_sync'], function(res) {
-      var cfg = (res && res.vibe_phone_sync) || {};
-      var tok = cfg.token || generateHexToken();
-      if (!cfg.token) {
-        chrome.storage.local.set({ vibe_phone_sync: { ip: cfg.ip || '', token: tok, autosync: !!cfg.autosync } });
+  if (openSyncOptionsBtn) {
+    openSyncOptionsBtn.addEventListener('click', function() {
+      if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.openOptionsPage) {
+        chrome.runtime.openOptionsPage();
       }
-      cachedPhoneCfg = { ip: cfg.ip || '', token: tok, autosync: !!cfg.autosync };
-      if (phoneCodeBadge) phoneCodeBadge.textContent = tok.length <= 12 ? 'Code: ' + tok : 'Code: ' + tok.slice(0, 6) + '…';
-      if (phoneIpInput && cfg.ip) phoneIpInput.value = cfg.ip;
-      if (phoneTokenInput) phoneTokenInput.value = tok;
-      if (phoneAutosyncToggle) phoneAutosyncToggle.checked = !!cfg.autosync;
     });
   }
 
-  function savePhoneConfig() {
-    tryParseQrJson();
-    if (!phoneTokenInput && !phoneIpInput && !phoneAutosyncToggle) return;
-    cachedPhoneCfg = {
-      ip: phoneIpInput ? phoneIpInput.value.trim() : cachedPhoneCfg.ip,
-      token: phoneTokenInput ? phoneTokenInput.value.trim() : cachedPhoneCfg.token,
-      autosync: phoneAutosyncToggle ? !!phoneAutosyncToggle.checked : cachedPhoneCfg.autosync
-    };
-    if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
-    chrome.storage.local.set({ vibe_phone_sync: cachedPhoneCfg });
-  }
-  if (phoneIpInput) phoneIpInput.addEventListener('change', savePhoneConfig);
-  if (phoneTokenInput) {
-    phoneTokenInput.addEventListener('input', tryParseQrJson);
-    phoneTokenInput.addEventListener('change', savePhoneConfig);
-  }
-  if (phoneAutosyncToggle) phoneAutosyncToggle.addEventListener('change', savePhoneConfig);
-  if (phoneNewCodeBtn) {
-    phoneNewCodeBtn.addEventListener('click', function() {
-      var shortCode = generateHexToken();
-      if (phoneTokenInput) phoneTokenInput.value = shortCode;
-      cachedPhoneCfg.token = shortCode;
-      savePhoneConfig();
-      setPhoneStatus('New 6-char code: ' + shortCode + ' — enter in Phone Settings', false);
+  function generatePairCodeNow() {
+    if (fbPairBtn) fbPairBtn.disabled = true;
+    setPhoneStatus('Generating 6-char code & syncing...', false);
+    chrome.runtime.sendMessage({ type: 'VIBE_FB_PAIR' }, function(resp) {
+      if (fbPairBtn) fbPairBtn.disabled = false;
+      if (chrome.runtime.lastError || !resp || !resp.ok) {
+        setPhoneStatus((resp && resp.error) || 'Failed creating pairing code', true);
+        return;
+      }
+      lastFbPair = resp;
+      if (fbPairCodeDisplay) fbPairCodeDisplay.textContent = resp.code;
+      if (fbPairResult) fbPairResult.style.display = 'block';
+      // Immediately upload Canvas tasks so Firestore is populated BEFORE the user types the code into their phone
+      pullCanvasPayloadFromTab(function(err, payload) {
+        if (err || !payload) {
+          setPhoneStatus('Code ' + resp.code + ' ready — open Canvas & click Sync Now', false);
+          return;
+        }
+        chrome.runtime.sendMessage({ type: 'VIBE_AUTO_SYNC', manual: true, payload: payload }, function(syncResp) {
+          if (!chrome.runtime.lastError && syncResp && syncResp.ok) {
+            setPhoneStatus('Code ' + resp.code + ' ready (' + (syncResp.count || 0) + ' tasks uploaded ✓)', false);
+          } else {
+            setPhoneStatus('Code ' + resp.code + ' ready — click Sync Now to push tasks', false);
+          }
+        });
+      });
     });
   }
-  if (phoneCopyTokenBtn) {
-    phoneCopyTokenBtn.addEventListener('click', function() {
-      var tok = (phoneTokenInput ? phoneTokenInput.value.trim() : '') || cachedPhoneCfg.token;
-      if (!tok) return;
-      navigator.clipboard.writeText(tok).then(function() {
-        setPhoneStatus('Token copied — paste into Phone Settings ✓', false);
-      }).catch(function() {
-        setPhoneStatus('Select and copy token from the box', true);
+
+  if (fbEnableBtn) {
+    fbEnableBtn.addEventListener('click', function() {
+      var raw = fbConfigInput ? fbConfigInput.value.trim() : '';
+      fbEnableBtn.disabled = true;
+      setPhoneStatus('Connecting wireless sync...', false);
+      requestFirebasePermissions(function(granted) {
+        if (!granted) {
+          fbEnableBtn.disabled = false;
+          setPhoneStatus('Permission declined', true);
+          return;
+        }
+        chrome.runtime.sendMessage({ type: 'VIBE_FB_ENABLE', input: raw }, function(resp) {
+          fbEnableBtn.disabled = false;
+          if (chrome.runtime.lastError || !resp || !resp.ok) {
+            setPhoneStatus((resp && resp.error) || 'Failed to enable wireless sync', true);
+            return;
+          }
+          if (fbConfigInput) fbConfigInput.value = '';
+          renderFirebaseState(true, resp.projectId);
+          if (resp.joined) {
+            setPhoneStatus('Joined paired sync space ✓', false);
+          } else {
+            generatePairCodeNow();
+          }
+        });
+      });
+    });
+  }
+
+  if (fbPairBtn) {
+    fbPairBtn.addEventListener('click', generatePairCodeNow);
+  }
+
+  if (fbCopyCodeBtn) {
+    fbCopyCodeBtn.addEventListener('click', function() {
+      if (!lastFbPair || !lastFbPair.code) return;
+      navigator.clipboard.writeText(lastFbPair.code).then(function() {
+        setPhoneStatus('Copied code ' + lastFbPair.code + ' ✓', false);
+      }).catch(function() { setPhoneStatus('Copy failed', true); });
+    });
+  }
+
+  if (fbCopyLinkBtn) {
+    fbCopyLinkBtn.addEventListener('click', function() {
+      if (!lastFbPair || !lastFbPair.link) return;
+      navigator.clipboard.writeText(lastFbPair.link).then(function() {
+        setPhoneStatus('Copied cc1 pairing link ✓ — paste into phone app', false);
+      }).catch(function() { setPhoneStatus('Copy failed', true); });
+    });
+  }
+
+  if (fbUnlinkBtn) {
+    fbUnlinkBtn.addEventListener('click', function() {
+      fbUnlinkBtn.disabled = true;
+      chrome.runtime.sendMessage({ type: 'VIBE_FB_UNLINK' }, function(resp) {
+        fbUnlinkBtn.disabled = false;
+        if (chrome.runtime.lastError || !resp || !resp.ok) {
+          setPhoneStatus((resp && resp.error) || 'Unlink failed', true);
+          return;
+        }
+        lastFbPair = null;
+        renderFirebaseState(false, '');
+        setPhoneStatus('Disconnected — back to local-only mode', false);
       });
     });
   }
 
   function pullCanvasPayloadFromTab(cb) {
+    var fallbackFromCache = function(errMsg) {
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+        chrome.storage.local.get(['vibe_cached_sync_payload'], function(r) {
+          if (!chrome.runtime.lastError && r && r.vibe_cached_sync_payload && Array.isArray(r.vibe_cached_sync_payload.items)) {
+            cb(null, Object.assign({}, r.vibe_cached_sync_payload));
+            return;
+          }
+          cb(new Error(errMsg || 'Open a Canvas tab first'));
+        });
+        return;
+      }
+      cb(new Error(errMsg || 'Open a Canvas tab first'));
+    };
+
     if (typeof chrome === 'undefined' || !chrome.tabs) {
-      cb(new Error('Open a Canvas tab first'));
+      fallbackFromCache('Open a Canvas tab first');
       return;
     }
     var canvasHostRe = /instructure\.com|canvas\.sfu\.ca|canvaslms\.com/i;
+    var tryTab = function(tab, onFail) {
+      chrome.tabs.sendMessage(tab.id, { type: 'VIBE_PULL_CANVAS_SYNC' }, function(resp) {
+        if (chrome.runtime.lastError || !resp || !resp.ok) {
+          onFail((resp && resp.error) || 'Refresh your Canvas tab and try again');
+          return;
+        }
+        cb(null, resp.payload);
+      });
+    };
     chrome.tabs.query({ active: true, currentWindow: true }, function(activeTabs) {
       var active = activeTabs && activeTabs[0];
       if (active && active.id && active.url && canvasHostRe.test(active.url)) {
-        chrome.tabs.sendMessage(active.id, { type: 'VIBE_PULL_CANVAS_SYNC' }, function(resp) {
-          if (chrome.runtime.lastError || !resp || !resp.ok) {
-            cb(new Error((resp && resp.error) || 'Refresh your Canvas tab and try again'));
-            return;
-          }
-          cb(null, resp.payload);
-        });
+        tryTab(active, fallbackFromCache);
         return;
       }
-      chrome.tabs.query({ url: ['https://*.instructure.com/*', 'https://canvas.sfu.ca/*', 'https://*.canvaslms.com/*'] }, function(canvasTabs) {
-        if (chrome.runtime.lastError) {
-          cb(new Error('Open a Canvas tab first'));
+      // If user clicked Sync from Options or another tab, find any open Canvas tab
+      chrome.tabs.query({ url: ['*://*.instructure.com/*', '*://canvas.sfu.ca/*', '*://*.canvaslms.com/*'] }, function(canvasTabs) {
+        void chrome.runtime.lastError;
+        var candidate = canvasTabs && canvasTabs[0];
+        if (candidate && candidate.id) {
+          tryTab(candidate, fallbackFromCache);
           return;
         }
-        var target = canvasTabs && canvasTabs[0];
-        if (!target || !target.id) {
-          cb(new Error('Open a Canvas tab first'));
-          return;
-        }
-        chrome.tabs.sendMessage(target.id, { type: 'VIBE_PULL_CANVAS_SYNC' }, function(resp) {
-          if (chrome.runtime.lastError || !resp || !resp.ok) {
-            cb(new Error((resp && resp.error) || 'Refresh your Canvas tab and try again'));
-            return;
-          }
-          cb(null, resp.payload);
-        });
+        fallbackFromCache('Open a Canvas tab first so tasks can sync');
       });
     });
   }
 
-  async function postToPhone(url, token, payload) {
-    var ctrl = new AbortController();
-    var t = setTimeout(function() { ctrl.abort(); }, 10000);
-    try {
-      var resp = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + token
-        },
-        body: JSON.stringify(payload),
-        signal: ctrl.signal
-      });
-      return resp;
-    } finally {
-      clearTimeout(t);
+  function triggerManualSync(btnEl) {
+    if (!fbIsLinked) {
+      setPhoneStatus('Click Pair Phone first', true);
+      return;
     }
-  }
-
-  if (phoneSyncBtn) {
-    phoneSyncBtn.addEventListener('click', function() {
-      savePhoneConfig();
-      var ip = (phoneIpInput ? phoneIpInput.value.trim() : '') || cachedPhoneCfg.ip;
-      var token = (phoneTokenInput ? phoneTokenInput.value.trim() : '') || cachedPhoneCfg.token;
-      if (!token) {
-        setPhoneStatus('Paste your pairing token from Phone Settings', true);
+    if (btnEl) btnEl.disabled = true;
+    setPhoneStatus('Syncing Canvas tasks...', false);
+    pullCanvasPayloadFromTab(function(err, payload) {
+      if (err) {
+        if (btnEl) btnEl.disabled = false;
+        setPhoneStatus(err.message, true);
         return;
       }
-      setPhoneStatus('Pulling Canvas tasks...', false);
-      pullCanvasPayloadFromTab(async function(err, payload) {
-        if (err) {
-          setPhoneStatus(err.message, true);
+      chrome.runtime.sendMessage({ type: 'VIBE_AUTO_SYNC', manual: true, payload: payload }, function(resp) {
+        if (btnEl) btnEl.disabled = false;
+        if (chrome.runtime.lastError || !resp) {
+          setPhoneStatus('Sync worker unavailable — reload extension', true);
           return;
         }
-        var targets = [
-          { url: 'https://canvas-reminder-sync.canvas-reminder-sync-01104b.workers.dev/sync', source: 'cloud' }
-        ];
-        if (ip) targets.push({ url: 'http://' + ip + ':8787/sync', source: 'lan' });
-        targets.push({ url: 'http://localhost:8787/sync', source: 'usb' });
-
-        for (var i = 0; i < targets.length; i++) {
-          var tgt = targets[i];
-          try {
-            payload.source = tgt.source;
-            var r = await postToPhone(tgt.url, token, payload);
-            if (r.ok) {
-              var j = await r.json();
-              setPhoneStatus('Synced ' + (j.count || payload.items.length) + ' tasks via ' + tgt.source.toUpperCase() + ' ✓', false);
-              return;
-            }
-            if (r.status === 401) {
-              setPhoneStatus('Wrong pairing token (401)', true);
-              return;
-            }
-          } catch (e) {
-            // fall through to next transport
-          }
+        if (resp.ok) {
+          setPhoneStatus('Synced ' + (resp.count || 0) + ' tasks ✓', false);
+        } else {
+          setPhoneStatus(resp.error || 'Sync failed', true);
         }
-        setPhoneStatus('Phone unreachable — open Canvas Reminder app or run adb forward', true);
       });
     });
   }
 
-  if (phoneExportBtn) {
-    phoneExportBtn.addEventListener('click', function() {
-      setPhoneStatus('Pulling Canvas tasks...', false);
-      pullCanvasPayloadFromTab(function(err, payload) {
-        if (err) {
-          setPhoneStatus(err.message, true);
-          return;
-        }
-        payload.source = 'manual';
-        var dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(payload, null, 2));
-        var a = document.createElement('a');
-        a.setAttribute('href', dataStr);
-        a.setAttribute('download', 'canvas_tasks_sync.json');
-        a.click();
-        setPhoneStatus('Exported ' + payload.items.length + ' tasks ✓', false);
-      });
+  if (phoneSyncBtn) phoneSyncBtn.addEventListener('click', function() { triggerManualSync(phoneSyncBtn); });
+
+  function handleExportSyncJson() {
+    setPhoneStatus('Pulling Canvas tasks...', false);
+    pullCanvasPayloadFromTab(function(err, payload) {
+      if (err) {
+        setPhoneStatus(err.message, true);
+        return;
+      }
+      payload.source = 'manual';
+      downloadJsonBlob('canvas_tasks_sync.json', payload);
+      setPhoneStatus('Exported ' + (Array.isArray(payload.items) ? payload.items.length : 0) + ' tasks ✓', false);
     });
   }
+  if (phoneExportBtn) phoneExportBtn.addEventListener('click', handleExportSyncJson);
+  if (phoneExportBtnLinked) phoneExportBtnLinked.addEventListener('click', handleExportSyncJson);
 
   // ── Full Settings Backup & Restore ─────────────────────────
   var exportAllBtn = document.getElementById('export-all-btn');
@@ -1114,20 +1227,31 @@ document.addEventListener('DOMContentLoaded', function() {
     exportAllBtn.addEventListener('click', function() {
       if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
       chrome.storage.local.get(null, function(allData) {
+        if (chrome.runtime.lastError) {
+          setBackupStatus('Export failed: ' + chrome.runtime.lastError.message, true);
+          return;
+        }
         var payload = {
           app: 'CanvasCustomizer',
           exportedAt: new Date().toISOString(),
           settings: allData || {}
         };
-        var dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(payload, null, 2));
-        var a = document.createElement('a');
-        a.setAttribute('href', dataStr);
-        a.setAttribute('download', 'CanvasCustomizer_Full_Backup.json');
-        a.click();
+        downloadJsonBlob('CanvasCustomizer_Full_Backup.json', payload);
         setBackupStatus('Full backup exported ✓', false);
       });
     });
   }
+
+  var ALLOWED_BACKUP_KEYS = {
+    active_preset: 1, card_radius: 1, vibe_soft_night: 1, vibe_open_new_tab: 1,
+    vibe_show_gpa: 1, vibe_gpa_bg_color: 1, vibe_gpa_scale: 1, vibe_gpa_custom_scale: 1,
+    vibe_gpa_past_gpa: 1, vibe_gpa_past_credits: 1, vibe_gpa_mode: 1, vibe_gpa_excluded_courses: 1,
+    vibe_gpa_course_credits: 1, course_nicknames: 1, course_images: 1, custom_theme_colors: 1,
+    vibe_wallpaper_url: 1, vibe_wallpaper_opacity: 1, vibe_wallpaper_blur: 1,
+    vibe_sidebar_bg_url: 1, vibe_sidebar_bg_opacity: 1, vibe_sidebar_bg_blur: 1,
+    saved_user_palettes: 1, vibe_accent_color: 1, vibe_theme_shortcut: 1, vibe_timezone: 1,
+    vibe_custom_tasks: 1, vibe_assignment_notes: 1, vibe_completed_tasks_v1: 1, vibe_palettes_seeded_v1: 1
+  };
 
   if (importAllBtn && importAllInput) {
     importAllBtn.addEventListener('click', function() {
@@ -1141,13 +1265,27 @@ document.addEventListener('DOMContentLoaded', function() {
       reader.onload = function(evt) {
         try {
           var parsed = JSON.parse(evt.target.result);
-          var dataToRestore = (parsed && parsed.settings && typeof parsed.settings === 'object') ? parsed.settings : parsed;
-          if (!dataToRestore || typeof dataToRestore !== 'object' || Array.isArray(dataToRestore)) {
+          var rawRestore = (parsed && parsed.settings && typeof parsed.settings === 'object') ? parsed.settings : parsed;
+          if (!rawRestore || typeof rawRestore !== 'object' || Array.isArray(rawRestore)) {
             setBackupStatus('Invalid full backup JSON file.', true);
+            return;
+          }
+          var dataToRestore = {};
+          Object.keys(rawRestore).forEach(function(k) {
+            if (!ALLOWED_BACKUP_KEYS[k]) return;
+            if ((k === 'vibe_wallpaper_url' || k === 'vibe_sidebar_bg_url') && rawRestore[k] && !isSafeImageUrl(rawRestore[k])) return;
+            dataToRestore[k] = rawRestore[k];
+          });
+          if (Object.keys(dataToRestore).length === 0) {
+            setBackupStatus('No recognized settings found in JSON.', true);
             return;
           }
           if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
             chrome.storage.local.set(dataToRestore, function() {
+              if (chrome.runtime.lastError) {
+                setBackupStatus('Restore failed (storage quota exceeded)', true);
+                return;
+              }
               setBackupStatus('All settings restored ✓ (reloading...)', false);
               setTimeout(function() { window.location.reload(); }, 600);
             });
@@ -1205,22 +1343,23 @@ document.addEventListener('DOMContentLoaded', function() {
     sidebarBgFileInput.addEventListener('change', function(e) {
       var file = e.target.files && e.target.files[0];
       if (!file) return;
-      var reader = new FileReader();
-      reader.onload = function(evt) {
-        var dataUrl = evt.target.result;
-        var op = parseInt(sidebarBgOpacitySlider.value, 10) || 15;
-        var bl = parseInt(sidebarBgBlurSlider.value, 10) || 16;
+      compressImageFile(file, 1280, 0.82, function(dataUrl) {
+        var op = parseIntOrDefault(sidebarBgOpacitySlider && sidebarBgOpacitySlider.value, 15);
+        var bl = parseIntOrDefault(sidebarBgBlurSlider && sidebarBgBlurSlider.value, 16);
         if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
           chrome.storage.local.set({
             vibe_sidebar_bg_url: dataUrl,
             vibe_sidebar_bg_opacity: op,
             vibe_sidebar_bg_blur: bl
           }, function() {
+            if (chrome.runtime.lastError) {
+              setBackupStatus('Photo too large for extension storage', true);
+              return;
+            }
             updateSidebarBgUI(dataUrl, op, bl);
           });
         }
-      };
-      reader.readAsDataURL(file);
+      });
     });
   }
 
@@ -1235,15 +1374,20 @@ document.addEventListener('DOMContentLoaded', function() {
   function applySidebarBgUrl() {
     if (!sidebarBgUrlInput) return;
     var url = sidebarBgUrlInput.value.trim();
-    if (!url) return;
-    var op = parseInt(sidebarBgOpacitySlider.value, 10) || 15;
-    var bl = parseInt(sidebarBgBlurSlider.value, 10) || 16;
+    if (!isSafeImageUrl(url)) {
+      sidebarBgUrlInput.style.borderColor = '#ef4444';
+      return;
+    }
+    sidebarBgUrlInput.style.borderColor = '';
+    var op = parseIntOrDefault(sidebarBgOpacitySlider && sidebarBgOpacitySlider.value, 15);
+    var bl = parseIntOrDefault(sidebarBgBlurSlider && sidebarBgBlurSlider.value, 16);
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
       chrome.storage.local.set({
         vibe_sidebar_bg_url: url,
         vibe_sidebar_bg_opacity: op,
         vibe_sidebar_bg_blur: bl
       }, function() {
+        if (chrome.runtime.lastError) return;
         updateSidebarBgUI(url, op, bl);
         if (sidebarBgUrlBox) sidebarBgUrlBox.style.display = 'none';
       });
@@ -1265,10 +1409,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
   if (clearSidebarBgBtn) {
     clearSidebarBgBtn.addEventListener('click', function() {
-      var op = parseInt(sidebarBgOpacitySlider.value, 10) || 15;
-      var bl = parseInt(sidebarBgBlurSlider.value, 10) || 16;
+      var op = parseIntOrDefault(sidebarBgOpacitySlider && sidebarBgOpacitySlider.value, 15);
+      var bl = parseIntOrDefault(sidebarBgBlurSlider && sidebarBgBlurSlider.value, 16);
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
         chrome.storage.local.set({ vibe_sidebar_bg_url: '' }, function() {
+          if (chrome.runtime.lastError) return;
           updateSidebarBgUI('', op, bl);
           if (sidebarBgUrlBox) sidebarBgUrlBox.style.display = 'none';
         });
@@ -1283,25 +1428,33 @@ document.addEventListener('DOMContentLoaded', function() {
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
         var obj = {};
         obj[key] = val;
-        chrome.storage.local.set(obj);
+        chrome.storage.local.set(obj, function() { void chrome.runtime.lastError; });
       }
     }, delay || 75);
   }
 
-  let liveParamTicking = false;
-  let latestParams = {};
+  var liveParamTicking = false;
+  var latestParams = {};
   function sendLiveParam(key, val) {
     latestParams[key] = val;
     if (!liveParamTicking) {
       liveParamTicking = true;
-      requestAnimationFrame(() => {
-        for (let k in latestParams) {
-          if (typeof chrome !== "undefined" && chrome.tabs && chrome.tabs.query) {
-            try { chrome.tabs.query({ active: true, currentWindow: true }, function(tabs) { if (tabs && tabs[0] && tabs[0].id) { chrome.tabs.sendMessage(tabs[0].id, { type: "VIBE_LIVE_PARAM", key: k, value: latestParams[k] }, function() { if(chrome.runtime.lastError){} }); } }); } catch(e) {}
-          }
-        }
+      requestAnimationFrame(function() {
+        var batch = latestParams;
         latestParams = {};
         liveParamTicking = false;
+        if (isOptionsSurface || typeof chrome === 'undefined' || !chrome.tabs || !chrome.tabs.query) return;
+        try {
+          chrome.tabs.query({ active: true, currentWindow: true }, function(tabs) {
+            if (chrome.runtime.lastError || !tabs || !tabs[0] || !tabs[0].id) return;
+            var tabId = tabs[0].id;
+            Object.keys(batch).forEach(function(k) {
+              chrome.tabs.sendMessage(tabId, { type: 'VIBE_LIVE_PARAM', key: k, value: batch[k] }, function() {
+                void chrome.runtime.lastError;
+              });
+            });
+          });
+        } catch (e) {}
       });
     }
   }
@@ -1365,11 +1518,9 @@ document.addEventListener('DOMContentLoaded', function() {
     wallpaperFileInput.addEventListener('change', function(e) {
       var file = e.target.files && e.target.files[0];
       if (!file) return;
-      var reader = new FileReader();
-      reader.onload = function(evt) {
-        var dataUrl = evt.target.result;
-        var op = parseInt(wallpaperOpacitySlider.value, 10) || 25;
-        var bl = parseInt(wallpaperBlurSlider.value, 10) || 0;
+      compressImageFile(file, 1920, 0.82, function(dataUrl) {
+        var op = parseIntOrDefault(wallpaperOpacitySlider && wallpaperOpacitySlider.value, 25);
+        var bl = parseIntOrDefault(wallpaperBlurSlider && wallpaperBlurSlider.value, 0);
         currentWallpaperUrl = dataUrl;
         extractColorsFromWallpaper(dataUrl, function() {
           autoAdaptCustomDefaults();
@@ -1381,11 +1532,14 @@ document.addEventListener('DOMContentLoaded', function() {
             vibe_wallpaper_opacity: op,
             vibe_wallpaper_blur: bl
           }, function() {
+            if (chrome.runtime.lastError) {
+              setBackupStatus('Wallpaper too large for extension storage', true);
+              return;
+            }
             updateWallpaperUI(dataUrl, op, bl);
           });
         }
-      };
-      reader.readAsDataURL(file);
+      });
     });
   }
 
@@ -1400,9 +1554,13 @@ document.addEventListener('DOMContentLoaded', function() {
   function applyWallpaperUrl() {
     if (!wallpaperUrlInput) return;
     var url = wallpaperUrlInput.value.trim();
-    if (!url) return;
-    var op = parseInt(wallpaperOpacitySlider.value, 10) || 25;
-    var bl = parseInt(wallpaperBlurSlider.value, 10) || 0;
+    if (!isSafeImageUrl(url)) {
+      wallpaperUrlInput.style.borderColor = '#ef4444';
+      return;
+    }
+    wallpaperUrlInput.style.borderColor = '';
+    var op = parseIntOrDefault(wallpaperOpacitySlider && wallpaperOpacitySlider.value, 25);
+    var bl = parseIntOrDefault(wallpaperBlurSlider && wallpaperBlurSlider.value, 0);
     currentWallpaperUrl = url;
     extractColorsFromWallpaper(url, function() {
       autoAdaptCustomDefaults();
@@ -1414,6 +1572,7 @@ document.addEventListener('DOMContentLoaded', function() {
         vibe_wallpaper_opacity: op,
         vibe_wallpaper_blur: bl
       }, function() {
+        if (chrome.runtime.lastError) return;
         updateWallpaperUI(url, op, bl);
         if (wallpaperUrlBox) wallpaperUrlBox.style.display = 'none';
       });
@@ -1700,7 +1859,9 @@ document.addEventListener('DOMContentLoaded', function() {
         e.stopPropagation();
         savedUserPalettes.splice(idx, 1);
         persistSavedPalettes();
-        delete presets[item.id];
+        if (builtinPresetIds.indexOf(item.id) === -1) {
+          delete presets[item.id];
+        }
         if (activePresetId === item.id) {
           selectPreset('linen-day');
         }
@@ -1724,7 +1885,7 @@ document.addEventListener('DOMContentLoaded', function() {
       DEFAULT_PREMADE_PALETTES.forEach(function(dp) {
         var exists = savedUserPalettes.some(function(p) { return p && (p.id === dp.id || p.name === dp.name); });
         if (!exists && savedUserPalettes.length < 10) {
-          savedUserPalettes.push(Object.assign({}, dp));
+          savedUserPalettes.push(JSON.parse(JSON.stringify(dp)));
           added++;
         }
       });
@@ -1825,11 +1986,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   if (exportPalettesBtn) {
     exportPalettesBtn.addEventListener('click', function() {
-      var dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(savedUserPalettes, null, 2));
-      var dlAnchor = document.createElement('a');
-      dlAnchor.setAttribute('href', dataStr);
-      dlAnchor.setAttribute('download', 'CanvasCustomizer_Palettes_Backup.json');
-      dlAnchor.click();
+      downloadJsonBlob('CanvasCustomizer_Palettes_Backup.json', savedUserPalettes);
     });
   }
 
@@ -1853,9 +2010,20 @@ document.addEventListener('DOMContentLoaded', function() {
           }
 
           var validPalettes = [];
+          var hexRe = /^#[0-9A-Fa-f]{6}$/;
           for (var p = 0; p < parsed.length; p++) {
             var item = parsed[p];
-            if (item && item.colors && item.name) {
+            if (item && item.colors && typeof item.colors === 'object' && typeof item.name === 'string' && item.name.trim()) {
+              var cleanColors = {};
+              var hasValidColor = false;
+              Object.keys(item.colors).forEach(function(ck) {
+                if (typeof item.colors[ck] === 'string' && hexRe.test(item.colors[ck].trim())) {
+                  cleanColors[ck] = item.colors[ck].trim();
+                  hasValidColor = true;
+                }
+              });
+              if (!hasValidColor || !cleanColors['background-0'] || !cleanColors['accent']) continue;
+              item.colors = cleanColors;
               if (!item.id) item.id = 'user-pal-' + Date.now() + '-' + p;
               validPalettes.push(item);
             }
@@ -1905,12 +2073,13 @@ document.addEventListener('DOMContentLoaded', function() {
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
     chrome.storage.local.get([
       'active_preset', 'card_radius', 'vibe_soft_night', 'course_nicknames',
-      'course_images', 'discovered_courses', 'custom_theme_colors',
+      'discovered_courses', 'custom_theme_colors',
       'vibe_wallpaper_url', 'vibe_wallpaper_opacity', 'vibe_wallpaper_blur',
       'vibe_sidebar_bg_url', 'vibe_sidebar_bg_opacity', 'vibe_sidebar_bg_blur',
-      'vibe_show_gpa', 'vibe_gpa_bg_color', 'saved_user_palettes', 'vibe_open_new_tab',
-      'course_landing_pages', 'default_course_landing', 'vibe_accent_color', 'vibe_theme_shortcut', 'vibe_timezone'
+      'vibe_show_gpa', 'vibe_gpa_bg_color', 'saved_user_palettes', 'vibe_palettes_seeded_v1',
+      'vibe_open_new_tab', 'vibe_accent_color', 'vibe_theme_shortcut', 'vibe_timezone'
     ], function(res) {
+      if (chrome.runtime.lastError) return;
       var tzSel = document.getElementById('timezone-select');
       if (tzSel) {
         tzSel.value = (res && res.vibe_timezone) ? res.vibe_timezone : 'auto';
@@ -1919,27 +2088,19 @@ document.addEventListener('DOMContentLoaded', function() {
         currentThemeShortcut = res.vibe_theme_shortcut;
       }
       if (typeof renderShortcutUI === 'function') renderShortcutUI();
-      if (res && res.saved_user_palettes && Array.isArray(res.saved_user_palettes)) {
+      if (res && Array.isArray(res.saved_user_palettes)) {
         savedUserPalettes = res.saved_user_palettes;
-        try { localStorage.setItem('vibe_saved_user_palettes_backup', JSON.stringify(savedUserPalettes)); } catch(e) {}
-      } else {
-        try {
-          var bk = localStorage.getItem('vibe_saved_user_palettes_backup');
-          if (bk) {
-            savedUserPalettes = JSON.parse(bk);
-          }
-        } catch(e) {}
       }
 
-      // Auto-migrate legacy AI-named duplicates and ensure the 5 diverse premades are populated
       var legacyIds = ['pal-sunny-beach', 'pal-olive-garden', 'pal-ocean-breeze', 'pal-olive-grove', 'pal-deep-pacific', 'pal-midnight-plum', 'pal-nordic-slate'];
       var hasLegacy = savedUserPalettes && savedUserPalettes.some(function(p) { return p && legacyIds.indexOf(p.id) !== -1; });
-      if (hasLegacy || !Array.isArray(savedUserPalettes) || savedUserPalettes.length === 0) {
+      var needsSeed = !res || !res.vibe_palettes_seeded_v1;
+      if (hasLegacy || (needsSeed && (!Array.isArray(savedUserPalettes) || savedUserPalettes.length === 0))) {
         var userCustomOnly = (savedUserPalettes || []).filter(function(p) {
-          return p && !p.isPremade && legacyIds.indexOf(p.id) === -1 && !p.id.startsWith('pal-');
+          return p && !p.isPremade && legacyIds.indexOf(p.id) === -1 && !String(p.id || '').startsWith('pal-');
         });
         savedUserPalettes = DEFAULT_PREMADE_PALETTES.concat(userCustomOnly).slice(0, 10);
-        persistSavedPalettes();
+        chrome.storage.local.set({ saved_user_palettes: savedUserPalettes, vibe_palettes_seeded_v1: true }, function() { void chrome.runtime.lastError; });
       }
       registerSavedPalettesIntoPresets();
       renderSavedPalettesShelf();
@@ -1949,19 +2110,21 @@ document.addEventListener('DOMContentLoaded', function() {
         customThemeColors = res.custom_theme_colors;
       }
       if (res && res.active_preset && presets[res.active_preset]) activePresetId = res.active_preset;
-      if(customThemeColors && customThemeColors[activePresetId]) { presets[activePresetId] = customThemeColors[activePresetId]; } applyPopupTheme(activePresetId);
+      mergeCustomThemeColors(activePresetId);
+      applyPopupTheme(activePresetId);
 
-      if (res && res.vibe_wallpaper_url) {
+      if (res && res.vibe_wallpaper_url && isOptionsSurface) {
         currentWallpaperUrl = res.vibe_wallpaper_url;
         extractColorsFromWallpaper(res.vibe_wallpaper_url, function() {
           autoAdaptCustomDefaults();
           renderGroups();
         });
       } else {
+        if (res && res.vibe_wallpaper_url) currentWallpaperUrl = res.vibe_wallpaper_url;
         renderGroups();
       }
 
-      if (res && res.card_radius !== undefined && res.card_radius !== null) {
+      if (radiusSlider && radiusVal && res && res.card_radius !== undefined && res.card_radius !== null) {
         var r = parseInt(res.card_radius, 10);
         if (!isNaN(r)) { radiusSlider.value = r; radiusVal.textContent = r + 'px'; }
       }
@@ -1992,24 +2155,24 @@ document.addEventListener('DOMContentLoaded', function() {
         res && res.vibe_sidebar_bg_blur
       );
       updateQuickAccentUI(res && res.vibe_accent_color);
-      initCourseLandingUI(res);
     });
   } else {
-    if(customThemeColors && customThemeColors[activePresetId]) { presets[activePresetId] = customThemeColors[activePresetId]; } applyPopupTheme(activePresetId);
+    mergeCustomThemeColors(activePresetId);
+    applyPopupTheme(activePresetId);
     renderGroups();
   }
 
   if (radiusSlider && radiusVal) {
     radiusSlider.addEventListener('input', function() {
-      var val = radiusSlider.value;
+      var val = parseIntOrDefault(radiusSlider.value, 14);
       radiusVal.textContent = val + 'px';
       sendLiveParam('card_radius', val);
       debouncedStorageSet('card_radius', val, 60);
     });
     radiusSlider.addEventListener('change', function() {
-      var val = radiusSlider.value;
+      var val = parseIntOrDefault(radiusSlider.value, 14);
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-        chrome.storage.local.set({ card_radius: val });
+        chrome.storage.local.set({ card_radius: val }, function() { void chrome.runtime.lastError; });
       }
     });
   }
@@ -2226,7 +2389,7 @@ document.addEventListener('DOMContentLoaded', function() {
             var pct = Math.round(progress * 100);
             resetBtnText.textContent = 'Hold to Reset (' + pct + '%)';
           } else {
-            resetBtnText.textContent = 'Reset';
+            resetBtnText.textContent = 'Hold: Full Reset';
           }
         }
 
@@ -2256,7 +2419,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }, 220);
       }
       if (!holdTriggered && resetBtnText) {
-        resetBtnText.textContent = 'Reset';
+        resetBtnText.textContent = 'Hold: Full Reset';
       }
     }
 
@@ -2276,24 +2439,35 @@ document.addEventListener('DOMContentLoaded', function() {
       }
       if (softNightToggle) softNightToggle.checked = false;
       if (openNewTabToggle) openNewTabToggle.checked = false;
-      try { localStorage.setItem('vibe_open_new_tab', 'false'); } catch(e) {}
       if (gpaToggle) {
         gpaToggle.checked = true;
         if (gpaColorRow) gpaColorRow.style.display = 'flex';
       }
-      if (gpaColorInput) gpaColorInput.value = '#457354';
+      if (gpaColorInput) gpaColorInput.value = '#B85338';
       customThemeColors = null;
       openCustomDotIndex = null;
       updateWallpaperUI('', 25, 0);
       updateSidebarBgUI('', 15, 16);
+      updateQuickAccentUI('');
 
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
         chrome.storage.local.set({
           active_preset: 'linen-day',
           card_radius: 14,
           vibe_soft_night: false,
+          vibe_open_new_tab: false,
+          vibe_accent_color: '',
+          vibe_theme_shortcut: { alt: true, shift: true, ctrl: false, meta: false, key: 'D', code: 'KeyD' },
+          vibe_timezone: 'auto',
           vibe_show_gpa: true,
           vibe_gpa_bg_color: '',
+          vibe_gpa_scale: null,
+          vibe_gpa_custom_scale: null,
+          vibe_gpa_past_gpa: null,
+          vibe_gpa_past_credits: null,
+          vibe_gpa_mode: 'semester',
+          vibe_gpa_excluded_courses: [],
+          vibe_gpa_course_credits: {},
           course_nicknames: {},
           course_images: {},
           custom_theme_colors: null,
@@ -2303,27 +2477,21 @@ document.addEventListener('DOMContentLoaded', function() {
           vibe_sidebar_bg_url: '',
           vibe_sidebar_bg_opacity: 15,
           vibe_sidebar_bg_blur: 16,
-          vibe_dismissed_tasks_v2: {},
-          vibe_dismissed_graded_v1: {},
-          vibe_dismissed_tasks: [],
-          vibe_dismissed_todo: {},
-          vibe_dismissed_graded: {},
-          vibe_restore_signal: Date.now()
+          vibe_completed_tasks_v1: {},
+          vibe_custom_tasks: [],
+          vibe_assignment_notes: {},
+          vibe_phone_sync: { ip: '', cloudUrl: '', token: '', autosync: false },
+          vibe_restore_signal: Date.now(),
+          vibe_full_reset_signal: Date.now()
         }, function() {
-          chrome.tabs.query({ active: true, currentWindow: true }, function(tabs) {
-            if (tabs && tabs[0] && tabs[0].id) {
-              try {
-                chrome.tabs.sendMessage(tabs[0].id, { action: 'full_reset', type: 'FULL_RESET' }, function() {});
-              } catch(e) {}
-            }
-          });
+          void chrome.runtime.lastError;
           if (resetBtnText) resetBtnText.textContent = 'Reset Complete ✓';
           if (resetProgressFill) {
             resetProgressFill.style.width = '100%';
             resetProgressFill.style.background = 'rgba(48, 209, 88, 0.4)';
           }
           setTimeout(function() {
-            if (resetBtnText) resetBtnText.textContent = 'Reset';
+            if (resetBtnText) resetBtnText.textContent = 'Hold: Full Reset';
             if (resetProgressFill) {
               resetProgressFill.style.width = '0%';
               resetProgressFill.style.background = '';
@@ -2333,83 +2501,34 @@ document.addEventListener('DOMContentLoaded', function() {
       }
     }
 
-    function executeTaskRestore() {
-      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-        chrome.storage.local.set({
-          vibe_dismissed_tasks_v2: {},
-          vibe_dismissed_graded_v1: {},
-          vibe_completed_tasks_v1: {},
-          vibe_dismissed_tasks: [],
-          vibe_dismissed_todo: {},
-          vibe_dismissed_graded: {},
-          vibe_restore_signal: Date.now()
-        }, function() {
-          chrome.tabs.query({ active: true, currentWindow: true }, function(tabs) {
-            if (tabs && tabs[0] && tabs[0].id) {
-              try {
-                chrome.tabs.sendMessage(tabs[0].id, { action: 'restore_tasks', type: 'RESTORE_TASKS' }, function() {});
-              } catch(e) {}
-            }
-          });
-          if (resetBtnText) resetBtnText.textContent = 'Tasks Restored ✓';
-          setTimeout(function() {
-            if (resetBtnText) resetBtnText.textContent = 'Reset';
-          }, 1800);
-        });
-      }
-    }
-
     resetBtn.addEventListener('mousedown', startHold);
     resetBtn.addEventListener('touchstart', startHold, { passive: true });
 
     resetBtn.addEventListener('mouseup', function() {
-      if (!holdTriggered) {
-        var elapsed = Date.now() - holdStartTime;
-        cancelHold();
-        if (elapsed < 350) {
-          executeTaskRestore();
-        }
-      }
+      if (!holdTriggered) cancelHold();
     });
 
     resetBtn.addEventListener('touchend', function() {
-      if (!holdTriggered) {
-        var elapsed = Date.now() - holdStartTime;
-        cancelHold();
-        if (elapsed < 350) {
-          executeTaskRestore();
-        }
-      }
+      if (!holdTriggered) cancelHold();
     });
 
     resetBtn.addEventListener('mouseleave', function() {
-      if (!holdTriggered) {
-        cancelHold();
-      }
+      if (!holdTriggered) cancelHold();
     });
   }
 
-  // Separate Restore Hidden Tasks button in options.html
+  // Separate Restore Completed Tasks button in options.html
   var restoreTasksBtn = document.getElementById('restore-tasks-btn');
   if (restoreTasksBtn) {
     restoreTasksBtn.addEventListener('click', function() {
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
         chrome.storage.local.set({
-          vibe_dismissed_tasks_v2: {},
-          vibe_dismissed_graded_v1: {},
           vibe_completed_tasks_v1: {},
-          vibe_dismissed_tasks: [],
-          vibe_dismissed_todo: {},
-          vibe_dismissed_graded: {},
           vibe_restore_signal: Date.now()
         }, function() {
-          chrome.tabs.query({ active: true, currentWindow: true }, function(tabs) {
-            if (tabs && tabs[0] && tabs[0].id) {
-              try { chrome.tabs.sendMessage(tabs[0].id, { action: 'restore_tasks', type: 'RESTORE_TASKS' }, function() {}); } catch (e) {}
-            }
-          });
+          void chrome.runtime.lastError;
           restoreTasksBtn.textContent = 'Tasks Restored ✓';
-          setTimeout(function() { restoreTasksBtn.textContent = 'Restore Hidden Tasks'; }, 1800);
+          setTimeout(function() { restoreTasksBtn.textContent = 'Restore Completed Tasks'; }, 1800);
         });
       }
     });

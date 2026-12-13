@@ -9,7 +9,7 @@ A lightweight Chrome extension that themes Canvas LMS and cleans up the dashboar
 - **GPA Calculator**: Live semester/cumulative GPA card supporting common university scales (4.0, 4.33, SFU, UBC, UofT, NYU, custom).
 - **Calendar & Grades**: Fixes dark/light mode across Calendar (Week/Month/Agenda/popovers) and Grades, plus auto-corrects Canvas FullCalendar timezone double-shifts.
 - **Course Cards**: Custom nicknames, colors, and card cover images.
-- **Optional Phone Sync**: Pair with the companion Android app using a 6-character code in Options.
+- **Optional Phone Sync**: Strictly opt-in Firebase (Anonymous Auth + Firestore, secured via `firebase/firestore.rules`) with single-use 6-character pairing codes / pairing links — bring your own free Firebase Spark project, or use 100% offline with zero sign-in required.
 
 ## How to install
 

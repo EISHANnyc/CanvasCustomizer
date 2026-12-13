@@ -17,14 +17,33 @@ if (manifest.manifest_version !== 3) {
   process.exit(1);
 }
 
-// Ensure manifest strictly scopes to Canvas domains
-const matches = manifest.content_scripts[0].matches;
-console.log('Content script matches:', matches);
-if (matches.includes('<all_urls>')) {
-  console.error('FAIL: <all_urls> must not be in content script matches!');
+// Ensure manifest strictly scopes to Canvas domains and never leaks dev/personal endpoints
+for (let i = 0; i < manifest.content_scripts.length; i++) {
+  const matches = manifest.content_scripts[i].matches || [];
+  if (matches.includes('<all_urls>') || matches.includes('http://*/*') || matches.includes('https://*/*')) {
+    console.error(`FAIL: content_scripts[${i}] must be strictly scoped to Canvas domains!`);
+    process.exit(1);
+  }
+}
+const hostPerms = manifest.host_permissions || [];
+const optHostPerms = manifest.optional_host_permissions || [];
+for (const h of hostPerms) {
+  if (/localhost|127\.0\.0\.1|workers\.dev|<all_urls>|http:\/\/\*\//i.test(h)) {
+    console.error('FAIL: Disallowed default host_permission:', h);
+    process.exit(1);
+  }
+}
+for (const h of optHostPerms) {
+  if (h === 'http://*/*' || h === '<all_urls>') {
+    console.error('FAIL: Over-broad optional_host_permission:', h);
+    process.exit(1);
+  }
+}
+if (JSON.stringify(manifest).includes('workers.dev') || JSON.stringify(manifest).includes('assets/memes')) {
+  console.error('FAIL: Personal worker URL or meme assets found in manifest.json!');
   process.exit(1);
 }
-console.log('PASS: Matches strictly scoped to Canvas domains');
+console.log('PASS: Manifest permissions and content scripts strictly scoped');
 
 // 2. Validate Presets: 50% Dark and 50% Light
 const presetsFile = path.join(base, 'shared/presets.js');
@@ -122,10 +141,14 @@ const filesToCheck = [
   'background.js',
   'content/theme.css',
   'content/theme-engine.js',
+  'content/tz-fix.js',
+  'options/options.html',
   'popup/popup.html',
   'popup/popup.css',
   'popup/popup.js',
+  'shared/fb-rest.js',
   'shared/presets.js',
+  'firebase/firestore.rules',
   'icons/icon16.png',
   'icons/icon48.png',
   'icons/icon128.png'
@@ -138,4 +161,23 @@ for (const file of filesToCheck) {
     process.exit(1);
   }
 }
+
+// 5. Verify options/options.html version badge matches manifest.json
+const optionsHtml = fs.readFileSync(path.join(base, 'options/options.html'), 'utf8');
+if (!optionsHtml.includes('v' + manifest.version)) {
+  console.error(`FAIL: options/options.html version badge does not match manifest version v${manifest.version}`);
+  process.exit(1);
+}
+
+// 6. Verify no hardcoded personal secrets/keys or Canvas tokens exist in source
+const secretChecks = ['background.js', 'shared/fb-rest.js', 'popup/popup.js', 'content/theme-engine.js', 'manifest.json'];
+const secretRe = /AIzaSy[A-Za-z0-9_-]{20,}|canvas-sync-eish|27892~|workers\.dev/;
+for (const f of secretChecks) {
+  const txt = fs.readFileSync(path.join(base, f), 'utf8');
+  if (secretRe.test(txt)) {
+    console.error(`FAIL: Hardcoded personal key/token found in ${f}`);
+    process.exit(1);
+  }
+}
+console.log('PASS: Zero hardcoded personal keys or tokens in extension source');
 console.log('ALL VERIFICATION CHECKS PASSED SUCCESSFULLY!');

@@ -3,17 +3,19 @@
   var isSubframe = false;
   try { isSubframe = (window !== window.top); } catch (e) { isSubframe = true; }
 
-  // ── Auto-Restore Recovered Wallpaper & Presets if fresh extension ID ──
+  // ── Auto-Restore Presets once on fresh extension install ──
   if (!isSubframe) {
     try {
-      chrome.storage.local.get(['vibe_wallpaper_url', 'active_preset', 'saved_user_palettes'], function(seed) {
-        if (!seed || !seed.saved_user_palettes) {
+      chrome.storage.local.get(['saved_user_palettes', 'vibe_palettes_seeded_v1'], function(seed) {
+        if (chrome.runtime.lastError) return;
+        if (seed && !seed.vibe_palettes_seeded_v1 && (!seed.saved_user_palettes || !seed.saved_user_palettes.length)) {
           chrome.storage.local.set({
-            card_radius: 16,
-            saved_user_palettes: (typeof DEFAULT_SAVED_PALETTES !== 'undefined' ? DEFAULT_SAVED_PALETTES : [])
-          });
+            card_radius: 14,
+            saved_user_palettes: (typeof DEFAULT_SAVED_PALETTES !== 'undefined' ? DEFAULT_SAVED_PALETTES : []),
+            vibe_palettes_seeded_v1: true
+          }, function() { void chrome.runtime.lastError; });
           try {
-            localStorage.setItem('vibe_cached_radius', "16");
+            localStorage.setItem('vibe_cached_radius', '14');
           } catch(e) {}
         }
       });
@@ -22,12 +24,51 @@
 
   var DEFAULT_PRESET_ID = 'linen-day';
   var defaultOpenNewTab = false;
+  var activeAccentOverride = '';
   try {
     defaultOpenNewTab = localStorage.getItem('vibe_open_new_tab') === 'true';
+    activeAccentOverride = localStorage.getItem('vibe_cached_accent_color') || '';
   } catch(e) {}
 
+  function sanitizeNavUrl(href) {
+    if (!href || typeof href !== 'string') return '';
+    var u = href.trim();
+    if (!u || u === '#') return '';
+    if (u.startsWith('/') && !u.startsWith('//')) return u;
+    if (/^https?:\/\//i.test(u)) return u;
+    return '';
+  }
+
+  function sanitizeCssColor(val, fallback) {
+    if (!val || typeof val !== 'string') return fallback || 'var(--bcaccent)';
+    var v = val.trim();
+    if (/^(#[0-9a-f]{3,8}|rgba?\([\d.,\s%]+\)|hsla?\([\d.,\s%deg]+\)|var\(--[a-z0-9-]+\))$/i.test(v)) {
+      return v;
+    }
+    return fallback || 'var(--bcaccent)';
+  }
+
+  function sanitizeImageUrl(url) {
+    if (!url || typeof url !== 'string') return '';
+    var u = url.trim();
+    if (!u || /["'()\r\n\\]/.test(u)) return '';
+    if (/^(https?:\/\/|data:image\/[a-z0-9.+-]+;base64,|chrome-extension:\/\/)/i.test(u)) return u;
+    return '';
+  }
+
+  function scopedTitleKey(item) {
+    if (!item) return '';
+    var t = typeof normalizeTextKey === 'function' ? normalizeTextKey(item.title) : String(item.title || '').trim().toLowerCase();
+    if (!t) return '';
+    var scope = item.courseId
+      ? ('id:' + String(item.courseId))
+      : (item.course ? ('c:' + (typeof normalizeTextKey === 'function' ? normalizeTextKey(item.course) : String(item.course).trim().toLowerCase())) : '');
+    return scope ? (scope + '::' + t) : t;
+  }
+
   function openLinkSmart(href, e) {
-    if (!href || href === '#') return;
+    var safeHref = sanitizeNavUrl(href);
+    if (!safeHref) return;
     var isMiddle = (e && (e.button === 1 || e.type === 'auxclick'));
     var isTriple = (e && e.detail >= 3);
     var isModifier = (e && (e.ctrlKey || e.metaKey || e.shiftKey));
@@ -37,9 +78,22 @@
       if (e) {
         try { e.preventDefault(); e.stopPropagation(); } catch(err) {}
       }
-      window.open(href, '_blank', 'noopener,noreferrer');
+      window.open(safeHref, '_blank', 'noopener,noreferrer');
     } else {
-      window.location.href = href;
+      window.location.href = safeHref;
+    }
+  }
+
+  function applyAccentOverride(colorVal) {
+    activeAccentOverride = (colorVal && /^#[0-9a-f]{3,8}$/i.test(String(colorVal).trim())) ? String(colorVal).trim() : '';
+    try { localStorage.setItem('vibe_cached_accent_color', activeAccentOverride); } catch (e) {}
+    if (activeAccentOverride) {
+      var root = document.documentElement;
+      root.style.setProperty('--bcaccent', activeAccentOverride);
+      root.style.setProperty('--bclinks', activeAccentOverride);
+      root.style.setProperty('--ic-brand-global-nav-ic-icon-svg-fill--active', activeAccentOverride);
+      root.style.setProperty('--ic-brand-global-nav-menu-item__text-color--active', activeAccentOverride);
+      root.style.setProperty('--ic-brand-global-nav-menu-item__badge-bgd', activeAccentOverride);
     }
   }
 
@@ -47,7 +101,8 @@
     if (!preset || !preset.colors) return;
     var c = preset.colors;
     var root = document.documentElement;
-    var accentColor = c.accent || c.links;
+    var accentColor = activeAccentOverride || c.accent || c.links;
+    var linkColor = activeAccentOverride || c.links;
 
     root.setAttribute('data-theme-mode', preset.mode || 'light');
     root.classList.toggle('vibe-theme-dark', preset.mode === 'dark');
@@ -63,7 +118,7 @@
     root.style.setProperty('--bcbackground-2', c['background-2']);
     root.style.setProperty('--bcborders', c['borders']);
     root.style.setProperty('--bcbuttons', c['buttons']);
-    root.style.setProperty('--bclinks', c['links']);
+    root.style.setProperty('--bclinks', linkColor);
     root.style.setProperty('--bcsidebar', c['sidebar']);
     root.style.setProperty('--bc-sidebar', c['sidebar']);
     root.style.setProperty('--bcsidebar-text', c['sidebar-text']);
@@ -91,23 +146,7 @@
       (document.head || document.documentElement).appendChild(styleTag);
     }
 
-    var rules = '.ic-DashboardCard__header_content, .ic-DashboardCard__header-content { padding: 8px 14px 10px 14px !important; } .ic-DashboardCard__header-title, .ic-DashboardCard__header_content h2, .ic-DashboardCard__header_content h3, .ic-DashboardCard__header-content h2, .ic-DashboardCard__header-content h3, .ic-DashboardCard h2, .ic-DashboardCard h3 { margin: 0px 0px 4px 0px !important; margin-top: 0px !important; margin-bottom: 4px !important; padding-top: 0px !important; }\n';
-    if (typeof CANVAS_STYLES !== 'undefined') {
-      rules += (CANVAS_STYLES._base || '') + '\n';
-      rules += (CANVAS_STYLES['background-0'] || '') + '\n';
-      rules += (CANVAS_STYLES['background-1'] || '') + '\n';
-      rules += (CANVAS_STYLES['background-2'] || '') + '\n';
-      rules += (CANVAS_STYLES.borders || '') + '\n';
-      rules += (CANVAS_STYLES.buttons || '') + '\n';
-      rules += (CANVAS_STYLES.links || '') + '\n';
-      rules += (CANVAS_STYLES.sidebar || '') + '\n';
-      rules += (CANVAS_STYLES['sidebar-text'] || '') + '\n';
-      rules += (CANVAS_STYLES['text-0'] || '') + '\n';
-      rules += (CANVAS_STYLES['text-1'] || '') + '\n';
-      rules += (CANVAS_STYLES['text-2'] || '') + '\n';
-    }
-
-    styleTag.textContent = rules;
+    styleTag.textContent = '.ic-DashboardCard__header_content, .ic-DashboardCard__header-content { padding: 8px 14px 10px 14px !important; } .ic-DashboardCard__header-title, .ic-DashboardCard__header_content h2, .ic-DashboardCard__header_content h3, .ic-DashboardCard__header-content h2, .ic-DashboardCard__header-content h3, .ic-DashboardCard h2, .ic-DashboardCard h3 { margin: 0px 0px 4px 0px !important; margin-top: 0px !important; margin-bottom: 4px !important; padding-top: 0px !important; }\n';
 
     try {
       localStorage.setItem('vibe_cached_preset', preset.id);
@@ -120,7 +159,7 @@
   try {
     var cachedPresetId = localStorage.getItem('vibe_cached_preset') || DEFAULT_PRESET_ID;
     var cachedSoft = localStorage.getItem('vibe_cached_soft_night') === 'true';
-    var cachedRadius = localStorage.getItem('vibe_cached_radius') || '12';
+    var cachedRadius = localStorage.getItem('vibe_cached_radius') || '14';
 
     if (cachedSoft) {
       document.documentElement.classList.add('vibe-soft-night');
@@ -1240,9 +1279,12 @@
       if (!seen[codeClean]) {
         seen[codeClean] = true;
         var existingNick = (nicknames && (nicknames['code_' + codeClean] || (cid && nicknames['c_' + cid]))) || '';
+        var cardTitleEl = card.querySelector('.ic-DashboardCard__header-title');
+        var rawCourseName = (cardTitleEl ? cardTitleEl.textContent : codeDisplay).trim();
         list.push({
           id: cid,
           code: codeClean,
+          name: rawCourseName || codeDisplay,
           label: codeDisplay,
           defaultNick: existingNick || codeDisplay
         });
@@ -1250,7 +1292,11 @@
     }
 
     if (list.length > 0) {
-      safeStorageSet({ discovered_courses: list });
+      var sig = JSON.stringify(list);
+      if (sig !== window.__vibeLastDiscoveredSig) {
+        window.__vibeLastDiscoveredSig = sig;
+        safeStorageSet({ discovered_courses: list });
+      }
     }
   }
 
@@ -1542,29 +1588,6 @@
     safeStorageGet(['course_nicknames', 'course_images'], function(res) {
       var nicknames = (res && res.course_nicknames) || {};
       var courseImages = Object.assign({}, (res && res.course_images) || {});
-      // One-time seed of bundled funny meme images for user's courses if unset
-      try {
-        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL) {
-          var defaultMemes = {
-            c_15674: chrome.runtime.getURL('assets/memes/math251.png'),
-            c_17630: chrome.runtime.getURL('assets/memes/stat285.png'),
-            c_16796: chrome.runtime.getURL('assets/memes/data260.png'),
-            c_17679: chrome.runtime.getURL('assets/memes/hist135w.png')
-          };
-          var seededChanged = false;
-          var seedFlag = localStorage.getItem('vibe_memes_seeded_v1');
-          if (!seedFlag) {
-            Object.keys(defaultMemes).forEach(function(k) {
-              if (!courseImages[k]) {
-                courseImages[k] = defaultMemes[k];
-                seededChanged = true;
-              }
-            });
-            localStorage.setItem('vibe_memes_seeded_v1', '1');
-            if (seededChanged) safeStorageSet({ course_images: courseImages });
-          }
-        }
-      } catch (e) {}
       discoverAndSaveCourses(cards, nicknames);
       renderDashboardCards(cards, presetId, nicknames, courseImages);
       renderGpaSchoolCard(presetId);
@@ -1573,6 +1596,10 @@
 
   function renderDashboardCards(cards, presetId, nicknames, courseImages) {
     courseImages = courseImages || {};
+    var courseMapDirty = false;
+    var nameById = {};
+    try { nameById = JSON.parse(localStorage.getItem('vibe_course_names_by_id') || '{}') || {}; } catch (e) {}
+    var namesDirty = false;
     for (var i = 0; i < cards.length; i++) {
       var card = cards[i];
       var text = (
@@ -1594,19 +1621,15 @@
       var codeClean = codeM ? codeM[1].replace(/\s+/g, '').toUpperCase() : null;
 
       if (cid) {
-        if (courseKey) canvasCourseIdMap[courseKey] = cid;
-        if (codeClean) canvasCourseIdMap[codeClean] = cid;
-        if (subject) canvasCourseIdMap[subject] = cid;
-        try {
-          localStorage.setItem('vibe_canvas_course_id_map', JSON.stringify(canvasCourseIdMap));
-          var nameById = JSON.parse(localStorage.getItem('vibe_course_names_by_id') || '{}');
-          var rawCardTitle = (card.querySelector('.ic-DashboardCard__header-title') ? card.querySelector('.ic-DashboardCard__header-title').textContent : '') || (card.getAttribute('aria-label') || '');
-          var bestLabel = (codeClean || rawCardTitle || '').trim();
-          if (bestLabel && bestLabel.toUpperCase() !== 'COURSE') {
-            nameById[String(cid)] = bestLabel;
-            localStorage.setItem('vibe_course_names_by_id', JSON.stringify(nameById));
-          }
-        } catch (e) {}
+        if (courseKey && canvasCourseIdMap[courseKey] !== cid) { canvasCourseIdMap[courseKey] = cid; courseMapDirty = true; }
+        if (codeClean && canvasCourseIdMap[codeClean] !== cid) { canvasCourseIdMap[codeClean] = cid; courseMapDirty = true; }
+        if (subject && canvasCourseIdMap[subject] !== cid) { canvasCourseIdMap[subject] = cid; courseMapDirty = true; }
+        var rawCardTitle = (card.querySelector('.ic-DashboardCard__header-title') ? card.querySelector('.ic-DashboardCard__header-title').textContent : '') || (card.getAttribute('aria-label') || '');
+        var bestLabel = (codeClean || rawCardTitle || '').trim();
+        if (bestLabel && bestLabel.toUpperCase() !== 'COURSE' && nameById[String(cid)] !== bestLabel) {
+          nameById[String(cid)] = bestLabel;
+          namesDirty = true;
+        }
       }
 
       var heroColor = getCourseColor(presetId, subject, i, courseKey, cid);
@@ -1650,9 +1673,10 @@
         hero.style.setProperty('display', 'block', 'important');
         hero.style.setProperty('position', 'relative', 'important');
 
-        if (photoUrl) {
+        var safePhotoUrl = sanitizeImageUrl(photoUrl);
+        if (safePhotoUrl) {
           hero.classList.add('vibe-has-custom-photo');
-          hero.style.setProperty('background-image', "url('" + photoUrl + "')", 'important');
+          hero.style.setProperty('background-image', "url('" + safePhotoUrl + "')", 'important');
           hero.style.setProperty('background-color', 'transparent', 'important');
           hero.style.setProperty('border', 'none', 'important');
           hero.style.setProperty('outline', 'none', 'important');
@@ -1843,6 +1867,11 @@
         }
       }
     }
+
+    try {
+      if (courseMapDirty) localStorage.setItem('vibe_canvas_course_id_map', JSON.stringify(canvasCourseIdMap));
+      if (namesDirty) localStorage.setItem('vibe_course_names_by_id', JSON.stringify(nameById));
+    } catch (e) {}
 
     renderUrgentCourseBadges(cards, cachedPlannerItems || []);
   }
@@ -2129,14 +2158,24 @@
     if (!q) return null;
     if (GPA_SCALES[q]) return q;
     var keys = Object.keys(GPA_SCALES);
+    // Pass 1: exact matches on key, abbr, or alias
     for (var i = 0; i < keys.length; i++) {
       var k = keys[i];
       var s = GPA_SCALES[k];
       if (k === q) return k;
       if (s.abbr && s.abbr.toLowerCase() === q) return k;
-      if (s.aliases && s.aliases.some(function(a) { return a === q || q.includes(a) || a.includes(q); })) return k;
-      if (s.label && s.label.toLowerCase().includes(q)) return k;
-      if (s.name && s.name.toLowerCase().includes(q)) return k;
+      if (s.aliases && s.aliases.some(function(a) { return a.toLowerCase() === q; })) return k;
+    }
+    if (q.length < 2) return null;
+    // Pass 2: prefix / whole-word matches (avoids "u" -> SFU or "calgary" -> UC Berkeley)
+    var qEsc = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    var wordRe = new RegExp('\\b' + qEsc, 'i');
+    for (var j = 0; j < keys.length; j++) {
+      var k2 = keys[j];
+      var s2 = GPA_SCALES[k2];
+      if (s2.name && wordRe.test(s2.name)) return k2;
+      if (s2.label && wordRe.test(s2.label)) return k2;
+      if (s2.aliases && s2.aliases.some(function(a) { return a.length >= 3 && (a.toLowerCase().indexOf(q) === 0 || (q.length >= a.length && new RegExp('\\b' + a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(q))); })) return k2;
     }
     return null;
   }
@@ -2172,15 +2211,22 @@
     }
     var url = '/api/v1/courses?include[]=total_scores&include[]=current_grading_period_scores&enrollment_state=active&per_page=50';
     fetch(url, { credentials: 'same-origin' })
-      .then(function(r) { return r.json(); })
+      .then(function(r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
       .then(function(data) {
-        if (!Array.isArray(data)) { callback([]); return; }
+        if (!Array.isArray(data)) { callback(cachedCourseScores || []); return; }
+        var toValidNum = function(v) {
+          if (v === undefined || v === null || String(v).trim() === '') return null;
+          var n = Number(v);
+          return isFinite(n) ? n : null;
+        };
         var results = [];
         for (var i = 0; i < data.length; i++) {
           var c = data[i];
           var score = null;
           if (c.enrollments && c.enrollments.length) {
-            // Prefer student enrollment first so TA/observer roles never shadow student grades
             var ordered = c.enrollments.slice().sort(function(a, b) {
               var aStu = (a && (a.type === 'student' || a.role === 'StudentEnrollment')) ? 0 : 1;
               var bStu = (b && (b.type === 'student' || b.role === 'StudentEnrollment')) ? 0 : 1;
@@ -2191,20 +2237,16 @@
               if (!e) continue;
               var isStudent = (e.type === 'student' || e.role === 'StudentEnrollment');
               if (!isStudent && e.enrollment_state !== 'active') continue;
-              var periodCur = (e.current_period_computed_current_score !== undefined && e.current_period_computed_current_score !== null)
-                ? Number(e.current_period_computed_current_score) : null;
-              var curScore = (e.computed_current_score !== undefined && e.computed_current_score !== null)
-                ? Number(e.computed_current_score)
-                : ((e.current_score !== undefined && e.current_score !== null) ? Number(e.current_score) : null);
-              var finScore = (e.computed_final_score !== undefined && e.computed_final_score !== null)
-                ? Number(e.computed_final_score)
-                : ((e.final_score !== undefined && e.final_score !== null) ? Number(e.final_score) : null);
-              // Never fall back to final_score === 0 when current_score is null (means nothing is graded yet)
-              if (periodCur !== null && isFinite(periodCur)) {
+              var periodCur = toValidNum(e.current_period_computed_current_score);
+              var curScore = toValidNum(e.computed_current_score);
+              if (curScore === null) curScore = toValidNum(e.current_score);
+              var finScore = toValidNum(e.computed_final_score);
+              if (finScore === null) finScore = toValidNum(e.final_score);
+              if (periodCur !== null) {
                 score = periodCur;
-              } else if (curScore !== null && isFinite(curScore)) {
+              } else if (curScore !== null) {
                 score = curScore;
-              } else if (finScore !== null && isFinite(finScore) && finScore > 0) {
+              } else if (finScore !== null && finScore > 0) {
                 score = finScore;
               }
               if (score !== null) break;
@@ -2240,10 +2282,12 @@
     }
     var semGpa = totalCredits > 0 ? (weightedTotal / totalCredits) : null;
     var cumGpa = semGpa;
-    var validPastGpa = (pastGpa !== null && pastGpa !== undefined && pastGpa !== '') ? Number(pastGpa) : NaN;
-    var validPastCr = (pastCredits !== null && pastCredits !== undefined && pastCredits !== '') ? Number(pastCredits) : 0;
-    if (isFinite(validPastGpa) && validPastGpa >= 0 && isFinite(validPastCr) && validPastCr > 0 && totalCredits > 0) {
-      cumGpa = ((validPastGpa * validPastCr) + weightedTotal) / (validPastCr + totalCredits);
+    var validPastGpa = (pastGpa !== null && pastGpa !== undefined && String(pastGpa).trim() !== '') ? Number(pastGpa) : NaN;
+    var validPastCr = (pastCredits !== null && pastCredits !== undefined && String(pastCredits).trim() !== '') ? Number(pastCredits) : 0;
+    if (isFinite(validPastGpa) && validPastGpa >= 0 && isFinite(validPastCr) && validPastCr > 0) {
+      cumGpa = totalCredits > 0
+        ? ((validPastGpa * validPastCr) + weightedTotal) / (validPastCr + totalCredits)
+        : validPastGpa;
     }
     return { semGpa: semGpa, cumGpa: cumGpa, breakdown: breakdown, count: count, totalCredits: totalCredits };
   }
@@ -2681,11 +2725,15 @@
             var newMode  = modeSel ? modeSel.value : 'semester';
             var pgInput  = modalBackdrop.querySelector('#vibe-gpa-past-gpa-input');
             var pcInput  = modalBackdrop.querySelector('#vibe-gpa-past-credits-input');
-            var newPg    = pgInput && pgInput.value !== '' ? parseFloat(pgInput.value) : null;
-            var newPc    = pcInput && pcInput.value !== '' ? parseFloat(pcInput.value) : 0;
+            var newPg    = pgInput && pgInput.value.trim() !== '' ? parseFloat(pgInput.value) : null;
+            var newPc    = pcInput && pcInput.value.trim() !== '' ? parseFloat(pcInput.value) : 0;
 
-            var toSave = { vibe_gpa_scale: newScale, vibe_gpa_mode: newMode, vibe_gpa_past_credits: newPc };
-            if (newPg !== null) toSave.vibe_gpa_past_gpa = newPg;
+            var toSave = {
+              vibe_gpa_scale: newScale,
+              vibe_gpa_mode: newMode,
+              vibe_gpa_past_gpa: (newPg !== null && isFinite(newPg)) ? newPg : null,
+              vibe_gpa_past_credits: isFinite(newPc) ? newPc : 0
+            };
 
             // Parse custom scale rows if user edited custom scale
             if (customRowsContainer) {
@@ -3001,26 +3049,114 @@
     return {};
   }
 
-  var debouncedCloudSyncTimer = null;
-  function scheduleDebouncedCloudSync() {
+  function canonicalTaskId(raw) {
+    var s = String(raw || '').trim().toLowerCase();
+    if (!s) return '';
+    if (s.indexOf('planner_') === 0) return 'assignment_' + s.slice(8);
+    return s;
+  }
+
+  function resolveCanonicalItemKey(itemOrKey, hrefFallback) {
+    var href = (itemOrKey && typeof itemOrKey === 'object') ? (itemOrKey.href || itemOrKey.html_url || '') : (hrefFallback || '');
+    var rawKey = (itemOrKey && typeof itemOrKey === 'object') ? (itemOrKey.key || itemOrKey.id || '') : (itemOrKey || '');
+    var cKey = canonicalTaskId(rawKey);
+    if (cKey && (cKey.indexOf('custom_task_') === 0 || cKey.indexOf('assignment_') === 0 || cKey.indexOf('quiz_') === 0 || cKey.indexOf('discussion_topic_') === 0)) {
+      return cKey;
+    }
+    if (href) {
+      var m = String(href).match(/\/courses\/\d+\/(assignments|quizzes|discussion_topics)\/(\d+)/i);
+      if (m) {
+        var t = m[1].toLowerCase();
+        var prefix = t === 'assignments' ? 'assignment' : (t === 'quizzes' ? 'quiz' : 'discussion_topic');
+        return prefix + '_' + m[2];
+      }
+    }
+    return cKey;
+  }
+
+  var TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+  function getSyncTombstones(storageKey) {
+    try {
+      var raw = localStorage.getItem(storageKey);
+      var obj = raw ? JSON.parse(raw) : {};
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
+      var cutoff = Date.now() - TOMBSTONE_TTL_MS;
+      var out = {};
+      Object.keys(obj).forEach(function(k) {
+        var ts = Number(obj[k]);
+        if (k && Number.isFinite(ts) && ts > cutoff) out[k] = ts;
+      });
+      return out;
+    } catch (e) { return {}; }
+  }
+  function saveSyncTombstones(storageKey, map) {
+    try { localStorage.setItem(storageKey, JSON.stringify(map || {})); } catch (e) {}
+  }
+
+  function getDoneStateV2() {
+    try {
+      var raw = localStorage.getItem('vibe_done_state_v2');
+      var obj = raw ? JSON.parse(raw) : {};
+      return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : {};
+    } catch (e) { return {}; }
+  }
+  function setDoneStateEntry(key, isDone, reopenedOpt) {
+    var cid = canonicalTaskId(key);
+    if (!cid) return;
+    var ds = getDoneStateV2();
+    var prev = ds[cid];
+    var now = Date.now();
+    var rev = Math.max(now, prev && Number(prev.rev) ? Number(prev.rev) + 1 : now);
+    var entry = { done: !!isDone, rev: rev };
+    if (reopenedOpt !== undefined) entry.reopened = !!reopenedOpt;
+    ds[cid] = entry;
+    try { localStorage.setItem('vibe_done_state_v2', JSON.stringify(ds)); } catch (e) {}
+  }
+
+  function pushFullStateNow() {
     if (isSubframe || typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) return;
+    try {
+      var map = getManuallyCompletedTasks();
+      var doneIds = Object.keys(map).map(canonicalTaskId).filter(Boolean);
+      var ds = getDoneStateV2();
+      doneIds.forEach(function(id) {
+        if (!ds[id] || !ds[id].done) ds[id] = { done: true, rev: Date.now() };
+      });
+      chrome.runtime.sendMessage({
+        type: 'VIBE_PUSH_STATE',
+        state: {
+          schemaVersion: 2,
+          doneIds: doneIds,
+          doneState: ds,
+          notes: getAssignmentNotes(),
+          noteTombstones: getSyncTombstones('vibe_note_tombstones_v2'),
+          customTasks: getCustomTasks(),
+          customTaskTombstones: getSyncTombstones('vibe_custom_task_tombstones_v2')
+        }
+      }, function() {
+        void chrome.runtime.lastError;
+      });
+    } catch (e) {}
+  }
+
+  var debouncedCloudSyncTimer = null;
+  function scheduleDebouncedCloudSync(delayMs) {
+    if (isSubframe || typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) return;
+    // Push lightweight state doc IMMEDIATELY (0ms) so the phone sees checkmarks/restores/notes in ~1-2s!
+    pushFullStateNow();
     if (debouncedCloudSyncTimer) clearTimeout(debouncedCloudSyncTimer);
     debouncedCloudSyncTimer = setTimeout(async function() {
       debouncedCloudSyncTimer = null;
       try {
-        var map = getManuallyCompletedTasks();
-        chrome.runtime.sendMessage({ type: 'VIBE_PUSH_DONE_IDS', doneIds: Object.keys(map) }, function() {
-          void chrome.runtime.lastError;
-        });
         var payload = await buildCanvasSyncPayload();
-        chrome.runtime.sendMessage({ type: 'VIBE_AUTO_SYNC', force: true, payload: payload }, function(resp) {
+        chrome.runtime.sendMessage({ type: 'VIBE_AUTO_SYNC', payload: payload }, function(resp) {
           void chrome.runtime.lastError;
           if (resp && resp.ok) {
             try { localStorage.setItem('vibe_last_phone_autosync', String(Date.now())); } catch (e) {}
           }
         });
       } catch (e) {}
-    }, 5000);
+    }, typeof delayMs === 'number' ? delayMs : 600);
   }
 
   function saveDismissedTask(key, skipSync) {
@@ -3060,6 +3196,9 @@
         isGraded: false,
         isSubmitted: false,
         isCompleted: true,
+        isCustomTask: !!item.isCustomTask,
+        customDate: item.customDate || '',
+        customTime: item.customTime || '',
         score: null,
         grade: 'Complete',
         points: item.points || null,
@@ -3067,19 +3206,9 @@
       };
       map[k] = compEntry;
       localStorage.setItem('vibe_completed_tasks_v1', JSON.stringify(map));
+      setDoneStateEntry(resolveCanonicalItemKey(item), true, false);
 
-      // Push completed IDs to Cloudflare /done immediately + schedule full sync after 5s idle
-      try {
-        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
-          chrome.runtime.sendMessage({ type: 'VIBE_PUSH_DONE_IDS', doneIds: Object.keys(map) }, function() {
-            void chrome.runtime.lastError;
-          });
-        }
-      } catch (e) {}
       scheduleDebouncedCloudSync();
-
-      // Also mark as dismissed from upcoming tasks
-      saveDismissedTask(k);
 
       lastGradedFetchTime = 0;
       if (Array.isArray(cachedGradedItems)) {
@@ -3103,37 +3232,34 @@
     } catch (e) {}
   }
 
-  function removeManuallyCompletedTask(key, titleFallback) {
+  function removeManuallyCompletedTask(key, titleFallback, courseIdFallback) {
     if (!key && !titleFallback) return;
     try {
       var map = getManuallyCompletedTasks();
       var normTarget = titleFallback ? normalizeTextKey(titleFallback) : '';
       if (key && map[key]) delete map[key];
+      if (key) setDoneStateEntry(key, false);
       if (normTarget) {
         Object.keys(map).forEach(function(k) {
           var entry = map[k];
           if (entry && normalizeTextKey(entry.title) === normTarget) {
-            delete map[k];
+            if (!courseIdFallback || !entry.courseId || String(entry.courseId) === String(courseIdFallback)) {
+              delete map[k];
+              setDoneStateEntry(k, false);
+            }
           }
         });
       }
       localStorage.setItem('vibe_completed_tasks_v1', JSON.stringify(map));
       localStorage.removeItem('vibe_cached_graded_v1');
       localStorage.removeItem('vibe_cached_upcoming_v1');
-      try {
-        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
-          chrome.runtime.sendMessage({ type: 'VIBE_PUSH_DONE_IDS', doneIds: Object.keys(map) }, function() {
-            void chrome.runtime.lastError;
-          });
-        }
-      } catch (e) {}
       scheduleDebouncedCloudSync();
       lastGradedFetchTime = 0;
       if (Array.isArray(cachedGradedItems)) {
         cachedGradedItems = cachedGradedItems.filter(function(x) {
           if (!x) return false;
           if (key && x.key === key) return false;
-          if (normTarget && normalizeTextKey(x.title) === normTarget && !x.isSubmitted && (x.score === null || x.score === undefined)) return false;
+          if (normTarget && normalizeTextKey(x.title) === normTarget && (!courseIdFallback || !x.courseId || String(x.courseId) === String(courseIdFallback)) && !x.isSubmitted && (x.score === null || x.score === undefined)) return false;
           return true;
         });
       }
@@ -3207,7 +3333,7 @@
   }
 
   function flyRowBetweenLists(fromRect, destRow, ghostHtml, delayMs) {
-    if (!destRow) return;
+    if (!destRow || typeof destRow.getBoundingClientRect !== 'function') return;
     var prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReduced || !fromRect || !fromRect.width || !fromRect.height || typeof HTMLElement.prototype.animate !== 'function') {
       destRow.style.removeProperty('opacity');
@@ -3331,14 +3457,17 @@
           mi.key = mi.key || mk;
           mi.isCompleted = false;
           mi.isGraded = false;
+          mi.isReopened = true;
           if (mi.dateObj) mi.dateObj = parseItemDate(mi.dateObj);
           if (mi.dueDateObj) mi.dueDateObj = parseItemDate(mi.dueDateObj);
           manualList.push(mi);
         }
       }
+      pendingCompletedAnimations = [];
       localStorage.removeItem('vibe_dismissed_tasks_v2');
       localStorage.removeItem('vibe_dismissed_graded_v1');
       localStorage.removeItem('vibe_completed_tasks_v1');
+      localStorage.removeItem('vibe_cloud_done_ids');
       localStorage.removeItem('vibe_dismissed_tasks');
       localStorage.removeItem('vibe_dismissed_todo');
       localStorage.removeItem('vibe_dismissed_graded');
@@ -3355,13 +3484,30 @@
         });
       }
       try {
+        var clearedDs = getDoneStateV2();
+        var nowRev = Date.now();
+        // Mark EVERY previously completed key (local OR synced from phone) as undone with a fresh rev
+        Object.keys(clearedDs).forEach(function(ck) {
+          if (clearedDs[ck] && clearedDs[ck].done) {
+            var nextRev = Math.max(nowRev, (Number(clearedDs[ck].rev) || 0) + 1);
+            clearedDs[ck] = { done: false, reopened: false, rev: nextRev };
+          }
+        });
+        Object.keys(manualMap).forEach(function(mk) {
+          var cid = resolveCanonicalItemKey(manualMap[mk] || mk);
+          if (cid) {
+            var prevR = clearedDs[cid] ? (Number(clearedDs[cid].rev) || 0) : 0;
+            clearedDs[cid] = { done: false, reopened: false, rev: Math.max(nowRev, prevR + 1) };
+          }
+        });
+        localStorage.setItem('vibe_done_state_v2', JSON.stringify(clearedDs));
         if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
-          chrome.runtime.sendMessage({ type: 'VIBE_PUSH_DONE_IDS', doneIds: [] }, function() {
+          chrome.runtime.sendMessage({ type: 'VIBE_PUSH_STATE', state: { schemaVersion: 2, doneIds: [], doneState: clearedDs } }, function() {
             void chrome.runtime.lastError;
           });
         }
       } catch (e) {}
-      scheduleDebouncedCloudSync();
+      scheduleDebouncedCloudSync(400);
     } catch (e) {}
 
     // Instant (<5ms) in-memory restore so flights fire on frame 1 without waiting for network!
@@ -3472,13 +3618,30 @@
         if (type === 'graded') {
           unDismissGraded(item.key);
         } else {
-          unDismissTask(item.key);
-          removeManuallyCompletedTask(item.key);
+          removeManuallyCompletedTask(item.key, item.title, item.courseId);
+          if (item.isReopened) {
+            addReopenedCompletedTask(item);
+          }
+          if (Array.isArray(cachedPlannerItems) && !item.isCustomTask) {
+            var alreadyInPlanner = cachedPlannerItems.some(function(p) { return p && p.key === item.key; });
+            if (!alreadyInPlanner) {
+              cachedPlannerItems.push(Object.assign({}, item, { isCompleted: false, isReopened: true }));
+            }
+          }
+          if (Array.isArray(pendingCompletedAnimations)) {
+            pendingCompletedAnimations = pendingCompletedAnimations.filter(function(p) { return p && p.key !== item.key; });
+          }
+          lastPlannerFetchTime = 0;
+          lastGradedFetchTime = 0;
         }
         toast.style.opacity = '0';
         toast.style.transform = 'translateY(16px) scale(0.96)';
         setTimeout(function() { if (toast.parentNode) toast.remove(); }, 200);
         if (undoToastTimeout) clearTimeout(undoToastTimeout);
+        var glEl = document.getElementById('vibe-graded-card-list');
+        var tlEl = document.getElementById('vibe-todo-card-list');
+        if (glEl) glEl.removeAttribute('data-vibe-sig');
+        if (tlEl) tlEl.removeAttribute('data-vibe-sig');
         initTodoReformatter(presetId || DEFAULT_PRESET_ID);
       });
     }
@@ -3499,8 +3662,11 @@
     if (ymdOnly) {
       return new Date(parseInt(ymdOnly[1], 10), parseInt(ymdOnly[2], 10) - 1, parseInt(ymdOnly[3], 10), 23, 59, 0);
     }
-    var d = new Date(str);
-    if (!isNaN(d.getTime())) return d;
+    // Only trust native Date() when input includes a 4-digit year (V8 parses yearless "Apr 20" as year 2001!)
+    if (/\b\d{4}\b/.test(str)) {
+      var d = new Date(str);
+      if (!isNaN(d.getTime())) return d;
+    }
 
     var now = new Date();
 
@@ -3550,9 +3716,13 @@
         }
         var yr = explicitYear || now.getFullYear();
         var candidate = new Date(yr, mIdx, day, h, m);
-        // Handle Dec->Jan year boundary when Canvas omits the year (e.g. "Jan 5" parsed in December)
-        if (!explicitYear && (now.getTime() - candidate.getTime()) > 180 * 86400000) {
-          candidate = new Date(yr + 1, mIdx, day, h, m);
+        // Handle Dec->Jan and Jan->Dec year boundaries when Canvas omits the year
+        if (!explicitYear) {
+          if ((now.getTime() - candidate.getTime()) > 180 * 86400000) {
+            candidate = new Date(yr + 1, mIdx, day, h, m);
+          } else if ((candidate.getTime() - now.getTime()) > 180 * 86400000) {
+            candidate = new Date(yr - 1, mIdx, day, h, m);
+          }
         }
         return candidate;
       }
@@ -3704,11 +3874,15 @@
         // Parallel enrich unlock_at dates for assignments & quizzes
         var assignList = parsed.filter(function(x) {
           return (x.plannableType === 'assignment' || x.plannableType === 'quiz') && x.href && !x.unlockDateObj;
-        });
+        }).slice(0, 18);
 
-        var enrichTasks = assignList.map(function(item) {
-          var match = item.href.match(/\/courses\/(\d+)\/assignments\/(\d+)/);
-          if (match) {
+        var runBoundedEnrich = function(items, limit) {
+          var idx = 0;
+          var worker = function() {
+            if (idx >= items.length) return Promise.resolve();
+            var item = items[idx++];
+            var match = item.href.match(/\/courses\/(\d+)\/assignments\/(\d+)/);
+            if (!match) return worker();
             return fetch('/api/v1/courses/' + match[1] + '/assignments/' + match[2], { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
               .then(function(r) { return r.ok ? r.json() : null; })
               .then(function(d) {
@@ -3717,34 +3891,39 @@
                   item.unlockDateObj = parseItemDate(d.unlock_at);
                 }
               })
-              .catch(function() {});
-          }
-          return Promise.resolve();
-        });
+              .catch(function() {})
+              .then(worker);
+          };
+          var pool = [];
+          var count = Math.min(limit, items.length);
+          for (var w = 0; w < count; w++) pool.push(worker());
+          return Promise.all(pool);
+        };
 
         cachedPlannerItems = parsed;
         lastPlannerFetchTime = Date.now();
         if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
           var serializable = parsed.map(function(p) {
             return {
-              id: p.id,
+              id: p.plannableId || p.id,
               key: p.key,
               type: p.type,
               plannableType: p.plannableType,
               title: p.title,
               course: p.course,
+              courseId: p.courseId || null,
               href: p.href,
               points: p.points,
               dateISO: (p.dateObj && !isNaN(new Date(p.dateObj).getTime())) ? new Date(p.dateObj).toISOString() : (p.dateISO || null)
             };
           });
-          chrome.storage.local.set({ vibe_cached_tasks: serializable });
+          chrome.storage.local.set({ vibe_cached_tasks: serializable }, function() { void chrome.runtime.lastError; });
         }
         renderUrgentCourseBadges(document.querySelectorAll('.ic-DashboardCard, [data-testid="draggable-card"]'), parsed);
         if (callback) callback(parsed);
 
-        if (enrichTasks.length > 0) {
-          Promise.all(enrichTasks).then(function() {
+        if (assignList.length > 0) {
+          runBoundedEnrich(assignList, 6).then(function() {
             var finalItems = [];
             for (var k = 0; k < parsed.length; k++) {
               var orig = parsed[k];
@@ -3777,11 +3956,12 @@
             renderUrgentCourseBadges(document.querySelectorAll('.ic-DashboardCard, [data-testid="draggable-card"]'), finalItems);
             var upList = document.querySelector('#vibe-todo-card-list');
             if (upList) {
-              safeStorageGet(['course_nicknames'], function(res) {
+              safeStorageGet(['course_nicknames', 'active_preset'], function(res) {
                 var nicknames = (res && res.course_nicknames) || {};
+                var activePid = (res && res.active_preset) || DEFAULT_PRESET_ID;
                 var domItems = harvestNativeTodoAndEvents();
                 var merged = mergeUpcomingItems(finalItems, domItems, cachedGradedItems || []);
-                populateGroupedCards(upList, merged, DEFAULT_PRESET_ID, nicknames);
+                populateGroupedCards(upList, merged, activePid, nicknames);
               });
             }
           });
@@ -3920,46 +4100,62 @@
       return Array.isArray(parsed) ? parsed : [];
     } catch (e) { return []; }
   }
-  function addReopenedCompletedTask(item) {
+  function addReopenedCompletedTask(item, skipCloudPush) {
     if (!item) return;
     try {
       var list = getReopenedCompletedTasks();
       var nTitle = normalizeTextKey(item.title);
       var ent = getEntityIdentifier(item.href);
+      var canonId = resolveCanonicalItemKey(item);
+      var now = Date.now();
       list = list.filter(function(x) {
         if (!x) return false;
         if (item.key && x.key === item.key) return false;
+        if (canonId && resolveCanonicalItemKey(x) === canonId) return false;
         if (ent && getEntityIdentifier(x.href) === ent) return false;
         if (nTitle && normalizeTextKey(x.title) === nTitle) return false;
         return true;
       });
       list.push({
-        key: item.key || ('reopened_' + Date.now()),
-        id: item.id || item.key,
+        key: item.key || ('reopened_' + now),
+        id: canonId || item.id || item.key,
         title: item.title || 'Task',
         course: item.course || 'COURSE',
         courseId: item.courseId || null,
         type: item.type || 'assignment',
         href: item.href || '#',
+        reopenedAt: now,
         dateIso: (item.dueDateObj && !isNaN(item.dueDateObj.getTime())) ? item.dueDateObj.toISOString() : ((item.dateObj && !isNaN(item.dateObj.getTime())) ? item.dateObj.toISOString() : new Date().toISOString()),
         dateStr: item.dateStr || ''
       });
       localStorage.setItem('vibe_reopened_completed_v1', JSON.stringify(list));
+      if (!skipCloudPush && canonId) {
+        setDoneStateEntry(canonId, false, true);
+        scheduleDebouncedCloudSync(500);
+      }
     } catch (e) {}
   }
-  function removeReopenedCompletedTask(key, title, href) {
+  function removeReopenedCompletedTask(key, title, href, skipCloudPush) {
     try {
       var list = getReopenedCompletedTasks();
       var nTitle = normalizeTextKey(title);
       var ent = getEntityIdentifier(href);
+      var canonId = resolveCanonicalItemKey(key, href);
+      var hadMatch = false;
       var next = list.filter(function(x) {
         if (!x) return false;
-        if (key && x.key === key) return false;
-        if (ent && getEntityIdentifier(x.href) === ent) return false;
-        if (nTitle && normalizeTextKey(x.title) === nTitle) return false;
+        var matched = (key && x.key === key)
+          || (canonId && resolveCanonicalItemKey(x) === canonId)
+          || (ent && getEntityIdentifier(x.href) === ent)
+          || (nTitle && normalizeTextKey(x.title) === nTitle);
+        if (matched) { hadMatch = true; return false; }
         return true;
       });
       localStorage.setItem('vibe_reopened_completed_v1', JSON.stringify(next));
+      if (hadMatch && !skipCloudPush && canonId) {
+        setDoneStateEntry(canonId, true, false);
+        scheduleDebouncedCloudSync(500);
+      }
     } catch (e) {}
   }
 
@@ -3970,6 +4166,48 @@
     var seenNormTitles = {};
 
     var reopenedList = getReopenedCompletedTasks();
+    // Auto-graduate reopened items if Canvas graded them AFTER the user reopened them,
+    // and clean up duplicate manual "Complete" rows once Canvas has an actual grade/submission.
+    if (Array.isArray(gradedItems) && gradedItems.length > 0) {
+      var gradedByEnt = {};
+      var gradedByScoped = {};
+      for (var gg = 0; gg < gradedItems.length; gg++) {
+        var gi = gradedItems[gg];
+        if (!gi || gi.isCompleted) continue;
+        var gHasScore = (gi.score !== null && gi.score !== undefined) || (gi.grade && gi.grade !== 'Complete');
+        var gMs = (gi.gradedDateObj && !isNaN(gi.gradedDateObj.getTime())) ? gi.gradedDateObj.getTime() : 0;
+        var gEnt0 = getEntityIdentifier(gi.href);
+        var gSc0 = scopedTitleKey(gi);
+        if (gEnt0) gradedByEnt[gEnt0] = { hasScore: gHasScore, gradedMs: gMs };
+        if (gSc0) gradedByScoped[gSc0] = { hasScore: gHasScore, gradedMs: gMs };
+      }
+      var filteredReopened = reopenedList.filter(function(rIt) {
+        if (!rIt) return false;
+        var rAt = Number(rIt.reopenedAt) || 0;
+        if (!rAt) return true;
+        var matchG = gradedByEnt[getEntityIdentifier(rIt.href)] || gradedByScoped[scopedTitleKey(rIt)];
+        if (matchG && matchG.hasScore && matchG.gradedMs > rAt) return false;
+        return true;
+      });
+      if (filteredReopened.length !== reopenedList.length) {
+        reopenedList = filteredReopened;
+        try { localStorage.setItem('vibe_reopened_completed_v1', JSON.stringify(reopenedList)); } catch (e) {}
+      }
+      var mcCleanup = getManuallyCompletedTasks() || {};
+      var mcChanged = false;
+      Object.keys(mcCleanup).forEach(function(mcK) {
+        var mcV = mcCleanup[mcK];
+        if (!mcV || mcV.isCustomTask) return;
+        var matchG2 = gradedByEnt[getEntityIdentifier(mcV.href)] || gradedByScoped[scopedTitleKey(mcV)];
+        if (matchG2 && matchG2.hasScore) {
+          delete mcCleanup[mcK];
+          mcChanged = true;
+        }
+      });
+      if (mcChanged) {
+        try { localStorage.setItem('vibe_completed_tasks_v1', JSON.stringify(mcCleanup)); } catch (e) {}
+      }
+    }
     var reopenedEntities = {};
     var reopenedNormTitles = {};
     for (var r = 0; r < reopenedList.length; r++) {
@@ -3989,14 +4227,29 @@
         var gItem = gradedItems[g];
         if (!gItem) continue;
         var gEnt = getEntityIdentifier(gItem.href);
-        var gNorm = normalizeTextKey(gItem.title);
-        if ((gEnt && reopenedEntities[gEnt]) || (gNorm && reopenedNormTitles[gNorm])) continue;
+        var gNorm = scopedTitleKey(gItem);
+        var gRawNorm = normalizeTextKey(gItem.title);
+        if ((gEnt && reopenedEntities[gEnt]) || (gRawNorm && reopenedNormTitles[gRawNorm])) continue;
         if (gItem.key) completedKeys[gItem.key] = true;
         if (gEnt) completedEntities[gEnt] = true;
         if (gNorm) completedNormTitles[gNorm] = true;
       }
     }
-    // Also exclude manually completed items so re-renders never resurrect a checked-off task as a duplicate!
+    // Also exclude cloud-synced done IDs (in case an item was checked off on phone before metadata arrived)
+    try {
+      var rawCloudDone = localStorage.getItem('vibe_cloud_done_ids');
+      if (rawCloudDone) {
+        var cloudArr = JSON.parse(rawCloudDone);
+        if (Array.isArray(cloudArr)) {
+          for (var cd = 0; cd < cloudArr.length; cd++) {
+            var cKey = canonicalTaskId(cloudArr[cd]);
+            if (cKey) completedKeys[cKey] = true;
+          }
+        }
+      }
+    } catch (e) {}
+
+    // Also exclude manually completed items (scoped by course so "Quiz 1" in Course A never hides "Quiz 1" in Course B)
     var manualCompletedMap = getManuallyCompletedTasks() || {};
     for (var mcKey in manualCompletedMap) {
       if (!manualCompletedMap.hasOwnProperty(mcKey) || !manualCompletedMap[mcKey]) continue;
@@ -4005,7 +4258,7 @@
       if (mcItem.key) completedKeys[mcItem.key] = true;
       var mcEnt = getEntityIdentifier(mcItem.href);
       if (mcEnt) completedEntities[mcEnt] = true;
-      var mcNorm = normalizeTextKey(mcItem.title);
+      var mcNorm = scopedTitleKey(mcItem);
       if (mcNorm) completedNormTitles[mcNorm] = true;
     }
 
@@ -4013,7 +4266,7 @@
       var item = plannerItems[i];
       if (!item) continue;
       var entityId = getEntityIdentifier(item.href);
-      var normT = normalizeTextKey(item.title);
+      var normT = scopedTitleKey(item);
 
       // Exclude if already in completed/graded/manual-completed items or already added
       if (item.key && (completedKeys[item.key] || seenKeys[item.key])) continue;
@@ -4036,8 +4289,7 @@
         continue;
       }
 
-      var dNormT = normalizeTextKey(dItem.title);
-      // If a task with identical normalized title already exists or is completed, don't duplicate
+      var dNormT = scopedTitleKey(dItem);
       if (dNormT && (seenNormTitles[dNormT] || completedNormTitles[dNormT])) {
         continue;
       }
@@ -4053,10 +4305,9 @@
     for (var ctIdx = 0; ctIdx < customTasks.length; ctIdx++) {
       var ct = customTasks[ctIdx];
       if (!ct || !ct.title || !ct.key || dismissedMap[ct.key] || completedKeys[ct.key] || seenKeys[ct.key]) continue;
-      var ctNorm = normalizeTextKey(ct.title);
-      if (ctNorm && (completedNormTitles[ctNorm] || seenNormTitles[ctNorm])) continue;
+      // Custom tasks have unique keys (custom_task_<ts>) — never drop them by title match
+      // so users can create multiple custom tasks with the same title on different dates.
       seenKeys[ct.key] = true;
-      if (ctNorm) seenNormTitles[ctNorm] = true;
       var ctDate = parseCustomTaskDate(ct.date, ct.time);
       var ctDateLabel = formatCustomTaskLabel(ctDate, ct.date, ct.time);
       merged.push({
@@ -4081,7 +4332,7 @@
       var rItem = reopenedList[ri];
       if (!rItem || !rItem.title || dismissedMap[rItem.key] || completedKeys[rItem.key] || seenKeys[rItem.key]) continue;
       var rE = getEntityIdentifier(rItem.href);
-      var rN = normalizeTextKey(rItem.title);
+      var rN = scopedTitleKey(rItem);
       if ((rE && (seenEntities[rE] || completedEntities[rE])) || (rN && (seenNormTitles[rN] || completedNormTitles[rN]))) continue;
       if (rItem.key) seenKeys[rItem.key] = true;
       if (rE) seenEntities[rE] = true;
@@ -4250,7 +4501,7 @@
     return groups;
   }
 
-  function parseScoreAndGrade(sub, pointsPossible) {
+  function parseScoreAndGrade(sub) {
     var score = null;
     var grade = null;
     var isGraded = false;
@@ -4258,12 +4509,12 @@
 
     if (!sub) return { score: null, grade: null, isGraded: false, isSubmitted: false };
 
-    if (sub.score !== undefined && sub.score !== null && isFinite(Number(sub.score))) score = Number(sub.score);
-    else if (sub.entered_score !== undefined && sub.entered_score !== null && isFinite(Number(sub.entered_score))) score = Number(sub.entered_score);
+    if (sub.score !== undefined && sub.score !== null && String(sub.score).trim() !== '' && isFinite(Number(sub.score))) score = Number(sub.score);
+    else if (sub.entered_score !== undefined && sub.entered_score !== null && String(sub.entered_score).trim() !== '' && isFinite(Number(sub.entered_score))) score = Number(sub.entered_score);
     else if (sub.grade !== undefined && sub.grade !== null && /^\s*-?\d+(?:\.\d+)?\s*$/.test(String(sub.grade))) score = parseFloat(sub.grade);
 
-    if (sub.grade !== undefined && sub.grade !== null) grade = String(sub.grade);
-    else if (sub.entered_grade !== undefined && sub.entered_grade !== null) grade = String(sub.entered_grade);
+    if (sub.grade !== undefined && sub.grade !== null && String(sub.grade).trim() !== '') grade = String(sub.grade).trim();
+    else if (sub.entered_grade !== undefined && sub.entered_grade !== null && String(sub.entered_grade).trim() !== '') grade = String(sub.entered_grade).trim();
 
     if (sub.workflow_state === 'graded' || score !== null || grade !== null) {
       isGraded = true;
@@ -4278,9 +4529,9 @@
   function fetchGradedAndSubmittedItems(presetId, callback) {
     if (typeof presetId === 'function') {
       callback = presetId;
-      presetId = 'obsidian-dark';
+      presetId = DEFAULT_PRESET_ID;
     }
-    presetId = presetId || 'obsidian-dark';
+    presetId = presetId || DEFAULT_PRESET_ID;
     var now = new Date();
 
     if (cachedGradedItems && (Date.now() - lastGradedFetchTime < 35000)) {
@@ -4399,13 +4650,14 @@
           var act = activities[k];
           if (act.type !== 'Submission' && !act.grade && !act.score && !act.assignment) continue;
 
+          var actSG = parseScoreAndGrade(act);
+          if (!actSG.isGraded && !actSG.isSubmitted) continue;
+
           var aTitle = ((act.assignment && act.assignment.title) || act.title || 'Assignment').trim();
           var aHref = act.html_url || (act.assignment && act.assignment.html_url) || '#';
           var aCourse = act.context_name || act.course_title || '';
           var actCid = act.course_id || (act.context_type === 'Course' ? act.context_id : null);
 
-          var actScore = (act.score !== undefined && act.score !== null) ? act.score : (act.entered_score !== undefined ? act.entered_score : null);
-          var actGrade = (act.grade !== undefined && act.grade !== null) ? String(act.grade) : null;
           var actPoints = act.points_possible !== undefined ? act.points_possible : (act.assignment ? act.assignment.points_possible : null);
           var actDue = (act.assignment && act.assignment.due_at) || act.due_at || null;
           var actGraded = act.graded_at || null;
@@ -4422,10 +4674,10 @@
             dueDateObj: dueObj,
             gradedDateObj: gradObj,
             submittedDateObj: parseItemDate(actSubmitted),
-            isGraded: act.workflow_state === 'graded' || actScore !== null || actGrade !== null,
-            isSubmitted: true,
-            score: actScore,
-            grade: actGrade,
+            isGraded: actSG.isGraded,
+            isSubmitted: actSG.isSubmitted,
+            score: actSG.score,
+            grade: actSG.grade,
             points: actPoints
           });
         }
@@ -4794,10 +5046,26 @@
     }
   }
 
-  function saveCustomTasks(list) {
-    var clean = Array.isArray(list) ? list : [];
+  function saveCustomTasks(list, skipSync) {
+    var prev = getCustomTasks();
+    var now = Date.now();
+    var clean = (Array.isArray(list) ? list : []).map(function(t) {
+      if (!t || typeof t !== 'object') return t;
+      return Object.assign({}, t, { updatedAt: t.updatedAt || now });
+    });
+    var nextKeys = {};
+    clean.forEach(function(t) { if (t && t.key) nextKeys[t.key] = true; });
+    var tombs = getSyncTombstones('vibe_custom_task_tombstones_v2');
+    prev.forEach(function(t) {
+      if (t && t.key && !nextKeys[t.key]) tombs[t.key] = now;
+    });
+    Object.keys(nextKeys).forEach(function(k) {
+      if (tombs[k]) delete tombs[k];
+    });
+    saveSyncTombstones('vibe_custom_task_tombstones_v2', tombs);
     try { localStorage.setItem('vibe_custom_tasks', JSON.stringify(clean)); } catch (e) {}
     safeStorageSet({ vibe_custom_tasks: clean });
+    if (!skipSync) scheduleDebouncedCloudSync();
   }
 
   function parseCustomTaskDate(dateStr, timeStr) {
@@ -4808,12 +5076,43 @@
       hh = Math.max(0, Math.min(23, parseInt(tPts[0], 10)));
       mm = Math.max(0, Math.min(59, parseInt(tPts[1], 10)));
     }
+    var y, m, d;
     if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
       var pts = dateStr.split('-');
-      return new Date(parseInt(pts[0], 10), parseInt(pts[1], 10) - 1, parseInt(pts[2], 10), hh, mm, 0);
+      y = parseInt(pts[0], 10);
+      m = parseInt(pts[1], 10);
+      d = parseInt(pts[2], 10);
+    } else {
+      var nowParts = getDatePartsInTz(new Date());
+      y = nowParts.year;
+      m = nowParts.month + 1;
+      d = nowParts.day;
     }
-    var now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0);
+    // Interpret the entered wall-clock date+time in the active display timezone (not OS local TZ)
+    // so custom tasks match formatTimeInTz() and sync exact UTC instants to the companion app.
+    var tz = getActiveTimeZone();
+    if (tz && activeTimeZoneSetting && activeTimeZoneSetting !== 'auto') {
+      try {
+        var fmt = new Intl.DateTimeFormat('en-US', {
+          timeZone: tz,
+          year: 'numeric', month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+        });
+        var targetUtc = Date.UTC(y, m - 1, d, hh, mm, 0);
+        var guessMs = targetUtc;
+        for (var iter = 0; iter < 2; iter++) {
+          var parts = fmt.formatToParts(new Date(guessMs));
+          var pMap = {};
+          for (var pi = 0; pi < parts.length; pi++) pMap[parts[pi].type] = parseInt(parts[pi].value, 10);
+          var shownUtc = Date.UTC(pMap.year, (pMap.month || 1) - 1, pMap.day || 1, (pMap.hour || 0) % 24, pMap.minute || 0, 0);
+          var diff = targetUtc - shownUtc;
+          if (diff === 0) break;
+          guessMs += diff;
+        }
+        return new Date(guessMs);
+      } catch (e) {}
+    }
+    return new Date(y, m - 1, d, hh, mm, 0);
   }
 
   function formatCustomTaskLabel(dt, dateStr, timeStr) {
@@ -4883,14 +5182,23 @@
   function saveAssignmentNote(noteKey, text, legacyKey) {
     if (!noteKey) return;
     var map = getAssignmentNotes();
+    var tombs = getSyncTombstones('vibe_note_tombstones_v2');
     var clean = (text || '').trim();
-    if (clean) map[noteKey] = clean;
-    else delete map[noteKey];
+    if (clean) {
+      map[noteKey] = clean;
+      if (tombs[noteKey]) delete tombs[noteKey];
+    } else {
+      delete map[noteKey];
+      tombs[noteKey] = Date.now();
+    }
     if (legacyKey && legacyKey !== noteKey && map[legacyKey] !== undefined) {
       delete map[legacyKey];
+      tombs[legacyKey] = Date.now();
     }
+    saveSyncTombstones('vibe_note_tombstones_v2', tombs);
     try { localStorage.setItem('vibe_assignment_notes', JSON.stringify(map)); } catch (e) {}
     safeStorageSet({ vibe_assignment_notes: map });
+    scheduleDebouncedCloudSync();
   }
 
   function mountAssignmentPageNoteCard() {
@@ -5540,9 +5848,13 @@
       var mergedNow = mergeUpcomingItems(cachedPlannerItems || [], domNow, cachedGradedItems || []);
       renderReformattedWidget(duoContainer, mergedNow, cachedGradedItems || [], presetId);
       if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+        pushFullStateNow();
         buildCanvasSyncPayload().then(function(payload) {
-          chrome.runtime.sendMessage({ type: 'VIBE_AUTO_SYNC', force: true, payload: payload }, function() {
+          chrome.runtime.sendMessage({ type: 'VIBE_AUTO_SYNC', payload: payload }, function(resp) {
             void chrome.runtime.lastError;
+            if (resp && resp.ok) {
+              try { localStorage.setItem('vibe_last_phone_autosync', String(Date.now())); } catch (e) {}
+            }
           });
         }).catch(function() {});
       }
@@ -5553,7 +5865,7 @@
     if (deleteBtn && isEdit) {
       deleteBtn.addEventListener('click', function() {
         var tasks = getCustomTasks().filter(function(t) { return t && t.key !== editTask.key; });
-        saveCustomTasks(tasks);
+        saveCustomTasks(tasks, true);
         closeModal();
         refreshAndSync();
       });
@@ -5592,24 +5904,26 @@
           ? (courseSel.options[courseSel.selectedIndex].getAttribute('data-name') || courseSel.options[courseSel.selectedIndex].textContent || 'Personal')
           : 'Personal';
         var tasks = getCustomTasks();
+        var nowTs = Date.now();
         if (isEdit) {
           tasks = tasks.map(function(t) {
             if (t && t.key === editTask.key) {
-              return { key: t.key, title: titleVal, date: selectedYmd, time: timeVal, course: pickedCourse, courseId: pickedCid };
+              return { key: t.key, title: titleVal, date: selectedYmd, time: timeVal, course: pickedCourse, courseId: pickedCid, updatedAt: nowTs };
             }
             return t;
           });
         } else {
           tasks.push({
-            key: 'custom_task_' + Date.now(),
+            key: 'custom_task_' + nowTs,
             title: titleVal,
             date: selectedYmd,
             time: timeVal,
             course: pickedCourse,
-            courseId: pickedCid
+            courseId: pickedCid,
+            updatedAt: nowTs
           });
         }
-        saveCustomTasks(tasks);
+        saveCustomTasks(tasks, true);
         closeModal();
         refreshAndSync();
       });
@@ -5617,13 +5931,14 @@
   }
 
   function buildItemsRenderSig(items, presetId, nicknames) {
-    var nickHash = nicknames ? Object.keys(nicknames).length : 0;
+    var nickHash = nicknames ? Object.keys(nicknames).sort().map(function(k) { return k + '=' + nicknames[k]; }).join(',') : '';
     var parts = [presetId || '', getActiveTimeZone(), nickHash];
     if (Array.isArray(items)) {
       for (var i = 0; i < items.length; i++) {
         var it = items[i];
         if (!it) continue;
-        parts.push((it.key || it.id || it.title || '') + '@' + (it.score !== undefined && it.score !== null ? it.score : '') + '@' + (it.grade || '') + '@' + (it.dateStr || ''));
+        var dtMs = (it.dateObj && typeof it.dateObj.getTime === 'function' && !isNaN(it.dateObj.getTime())) ? it.dateObj.getTime() : '';
+        parts.push((it.key || it.id || '') + '@' + (it.title || '') + '@' + (it.course || '') + '@' + (it.courseId || '') + '@' + (it.score !== undefined && it.score !== null ? it.score : '') + '@' + (it.grade || '') + '@' + (it.dateStr || '') + '@' + dtMs);
       }
     }
     return parts.join('|');
@@ -5828,6 +6143,7 @@
       var rN = normalizeTextKey(rIt.title);
       if (rN) reopenedNorms[rN] = true;
     }
+    pendingCompletedAnimations = [];
     var seenGradedKeys = {};
     var seenGradedEnts = {};
     var seenGradedNorms = {};
@@ -5838,8 +6154,9 @@
       if (dismissedGraded[k] || reopenedKeys[k] || seenGradedKeys[k]) return false;
       var eId = getEntityIdentifier(item.href);
       if (eId && (reopenedEnts[eId] || seenGradedEnts[eId])) return false;
-      var nT = normalizeTextKey(item.title);
-      if (nT && (reopenedNorms[nT] || seenGradedNorms[nT])) return false;
+      var nT = scopedTitleKey(item);
+      var rawNT = normalizeTextKey(item.title);
+      if ((rawNT && reopenedNorms[rawNT]) || (nT && seenGradedNorms[nT])) return false;
       seenGradedKeys[k] = true;
       if (eId) seenGradedEnts[eId] = true;
       if (nT) seenGradedNorms[nT] = true;
@@ -5857,10 +6174,11 @@
         if (!mmMatch) continue;
       }
       var mmEnt = getEntityIdentifier(mm.href);
-      var mmNorm = normalizeTextKey(mm.title);
+      var mmNorm = scopedTitleKey(mm);
+      var mmRawNorm = normalizeTextKey(mm.title);
       if (seenGradedKeys[mm.key] || reopenedKeys[mm.key]) continue;
       if (mmEnt && (seenGradedEnts[mmEnt] || reopenedEnts[mmEnt])) continue;
-      if (mmNorm && (seenGradedNorms[mmNorm] || reopenedNorms[mmNorm])) continue;
+      if ((mmRawNorm && reopenedNorms[mmRawNorm]) || (mmNorm && seenGradedNorms[mmNorm])) continue;
       seenGradedKeys[mm.key] = true;
       if (mmEnt) seenGradedEnts[mmEnt] = true;
       if (mmNorm) seenGradedNorms[mmNorm] = true;
@@ -5876,7 +6194,7 @@
     }
 
     if (filteredItems.length === 0) {
-      var emptyMsg = activeCid ? '? No recently completed items for this course.' : '? No recently completed items found.';
+      var emptyMsg = activeCid ? '✨ No recently completed items for this course.' : '✨ No recently completed items found.';
       container.innerHTML = '<div class="vibe-todo-empty">' + emptyMsg + '</div>';
       return;
     }
@@ -5965,12 +6283,25 @@
               if (raw > 0) scoreClass += ' score-good';
             }
           } else if (hasGradeStr) {
-            scoreText = String(item.grade);
-            if (scoreText.toLowerCase() === 'complete' || scoreText.toLowerCase() === 'done') scoreClass += ' score-good';
-            else if (scoreText.toLowerCase() === 'incomplete') scoreClass += ' score-bad';
-            else if (['A','B','A+','A-','B+','B-'].indexOf(scoreText.toUpperCase()) !== -1) scoreClass += ' score-good';
-            else if (['C','C+','C-'].indexOf(scoreText.toUpperCase()) !== -1) scoreClass += ' score-ok';
-            else scoreClass += ' score-bad';
+            scoreText = String(item.grade).trim();
+            var lowGrade = scoreText.toLowerCase();
+            var pctMatch = scoreText.match(/^(\d+(?:\.\d+)?)\s*%$/);
+            if (pctMatch) {
+              var pNum = parseFloat(pctMatch[1]);
+              if (pNum >= 90) scoreClass += ' score-good';
+              else if (pNum >= 70) scoreClass += ' score-ok';
+              else scoreClass += ' score-bad';
+            } else if (lowGrade === 'complete' || lowGrade === 'done' || lowGrade === 'pass' || lowGrade === 'p' || lowGrade === 'excused' || lowGrade === 'ex') {
+              scoreClass += ' score-good';
+            } else if (lowGrade === 'incomplete' || lowGrade === 'fail' || lowGrade === 'f') {
+              scoreClass += ' score-bad';
+            } else if (['A','B','A+','A-','B+','B-'].indexOf(scoreText.toUpperCase()) !== -1) {
+              scoreClass += ' score-good';
+            } else if (['C','C+','C-'].indexOf(scoreText.toUpperCase()) !== -1) {
+              scoreClass += ' score-ok';
+            } else {
+              scoreClass += ' score-bad';
+            }
           } else if (item.isSubmitted) {
             scoreText = 'Submitted';
             scoreClass += ' score-good';
@@ -5985,7 +6316,7 @@
           }
 
           var subject = detectCourseSubject((item.course || '') + ' ' + (item.title || ''));
-          var courseColor = getCourseColor(presetId, subject, idx, item.course, item.courseId);
+          var courseColor = sanitizeCssColor(getCourseColor(presetId, subject, idx, item.course, item.courseId), 'var(--bcaccent)');
           row.style.setProperty('--item-course-color', courseColor);
 
           var courseTitle = formatCourseCodeDisplay(item.course, item.href, item.courseId, nicknames);
@@ -6046,10 +6377,8 @@
               if (nTitle) pendingRestoreFlights['title:' + nTitle] = flightInfo;
               scheduleClearPendingFlights();
               if (isManualDone) {
-                removeManuallyCompletedTask(item.key, item.title);
-                unDismissTask(item.key);
+                removeManuallyCompletedTask(item.key, item.title, item.courseId);
               } else {
-                unDismissTask(item.key);
                 addReopenedCompletedTask(item);
               }
               var duoEl = document.getElementById('vibe-side-duo');
@@ -6057,9 +6386,10 @@
                 var nextGraded = Array.isArray(cachedGradedItems) ? cachedGradedItems : [];
                 var nextPlanner = Array.isArray(cachedPlannerItems) ? cachedPlannerItems.slice() : [];
                 if (!item.isCustomTask) {
-                  var existsAlready = nextPlanner.some(function(p) { return p && (p.key === item.key || (nTitle && normalizeTextKey(p.title) === nTitle)); });
+                  var itemScoped = scopedTitleKey(item);
+                  var existsAlready = nextPlanner.some(function(p) { return p && (p.key === item.key || (itemScoped && scopedTitleKey(p) === itemScoped)); });
                   if (!existsAlready) {
-                    nextPlanner.push(Object.assign({}, item, { isCompleted: false, isGraded: false }));
+                    nextPlanner.push(Object.assign({}, item, { isCompleted: false, isGraded: false, isReopened: true }));
                   }
                 }
                 cachedPlannerItems = nextPlanner;
@@ -6470,9 +6800,9 @@
             '<div class="vibe-minimal-body">' +
               '<span class="vibe-minimal-title" title="' + escapeHtml(cleanTitle) + '">' + escapeHtml(cleanTitle) + '</span>' +
               '<div class="vibe-minimal-meta">' +
-                '<span class="vibe-minimal-course" style="color: ' + courseColor + ' !important;">' + (escapeHtml(courseDisplay || (subject ? subject.toUpperCase() : 'COURSE'))) + '</span>' +
+                '<span class="vibe-minimal-course" style="color: ' + sanitizeCssColor(courseColor, 'var(--bcaccent)') + ' !important;">' + (escapeHtml(courseDisplay || (subject ? subject.toUpperCase() : 'COURSE'))) + '</span>' +
                 '<span class="vibe-minimal-sep">·</span>' +
-                '<span class="vibe-minimal-time ' + timeUrgencyClass + '">' + timeStr + '</span>' +
+                '<span class="vibe-minimal-time ' + timeUrgencyClass + '">' + escapeHtml(timeStr) + '</span>' +
               '</div>' +
               (todoHasNote ? '<div class="vibe-note-preview" title="' + escapeHtml(todoNoteText) + '">' + escapeHtml(todoNoteText) + '</div>' : '') +
             '</div>' +
@@ -6524,7 +6854,7 @@
           row.addEventListener('click', handleTodoRowNav);
           row.addEventListener('auxclick', handleTodoRowNav);
 
-          var checkBtn = row.querySelector('.vibe-minimal-check');
+              var checkBtn = row.querySelector('.vibe-minimal-check');
           if (checkBtn) {
             checkBtn.addEventListener('click', function(e) {
               e.preventDefault();
@@ -6533,17 +6863,22 @@
               row.dataset.vibeBusy = '1';
               var fromRect = row.getBoundingClientRect();
               var ghostHtml = row.innerHTML;
+              var parentGroup = row.closest('.vibe-minimal-day-section');
+              var willEmptyGroup = parentGroup && parentGroup.querySelectorAll('.vibe-minimal-row:not(.vibe-row-completed):not(.vibe-row-completing)').length <= 1;
               checkBtn.classList.add('checked');
               row.classList.add('vibe-row-completed', 'vibe-row-completing');
-              requestAnimationFrame(function() { row.classList.add('is-collapsing'); });
+              requestAnimationFrame(function() {
+                row.classList.add('is-collapsing');
+                if (willEmptyGroup && parentGroup) parentGroup.classList.add('vibe-group-leaving');
+              });
               removeReopenedCompletedTask(item.key, item.title, item.href);
-              // Remove from cachedPlannerItems immediately so subsequent re-renders never duplicate it
-              var cNorm = normalizeTextKey(item.title);
+              // Remove from cachedPlannerItems immediately (scoped by key or course+title)
+              var cScoped = scopedTitleKey(item);
               if (Array.isArray(cachedPlannerItems)) {
                 cachedPlannerItems = cachedPlannerItems.filter(function(p) {
                   if (!p) return false;
                   if (item.key && p.key === item.key) return false;
-                  if (cNorm && normalizeTextKey(p.title) === cNorm) return false;
+                  if (cScoped && scopedTitleKey(p) === cScoped) return false;
                   return true;
                 });
               }
@@ -6554,16 +6889,42 @@
                 var gEnt = getEntityIdentifier(g.href);
                 var iEnt = getEntityIdentifier(item.href);
                 if (gEnt && iEnt && gEnt === iEnt) return true;
-                return !!(cNorm && normalizeTextKey(g.title) === cNorm);
+                return !!(cScoped && scopedTitleKey(g) === cScoped);
               })));
               if (!isCanvasGradedOrig) {
                 saveManuallyCompletedTask(item);
+                pulseCompletedTab();
+                showUndoToast(item, 'todo', presetId);
+                insertNewlyCompletedToGradedList(item, presetId, nicknames, fromRect, ghostHtml);
+              } else {
+                pulseCompletedTab();
+                showUndoToast(item, 'todo', presetId);
+                var glElNow = document.getElementById('vibe-graded-card-list');
+                if (glElNow && Array.isArray(cachedGradedItems)) {
+                  glElNow.removeAttribute('data-vibe-sig');
+                  populateGradedCards(glElNow, cachedGradedItems, presetId, nicknames);
+                  var landedGraded = glElNow.querySelector('.vibe-minimal-row[data-key="' + CSS.escape(String(item.key || '')) + '"]');
+                  if (landedGraded && fromRect) {
+                    flyRowBetweenLists(fromRect, landedGraded, ghostHtml, 0);
+                  }
+                }
               }
-              pulseCompletedTab();
-              showUndoToast(item, 'todo', presetId);
-              insertNewlyCompletedToGradedList(item, presetId, nicknames, fromRect, ghostHtml);
               setTimeout(function() {
-                var parentGroup = row.closest('.vibe-minimal-day-section');
+                var listRoot = document.getElementById('vibe-todo-card-list');
+                var cardWidget = document.getElementById('vibe-todo-widget');
+                var prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                // Snapshot positions of all remaining sections/rows + widget height BEFORE removing DOM node (FLIP)
+                var beforeRects = [];
+                var oldWidgetH = cardWidget ? cardWidget.getBoundingClientRect().height : 0;
+                if (!prefersReduced && listRoot) {
+                  var targets = listRoot.querySelectorAll('.vibe-minimal-day-section, .vibe-minimal-row');
+                  for (var ti = 0; ti < targets.length; ti++) {
+                    var el = targets[ti];
+                    if (el === row || (willEmptyGroup && el === parentGroup) || (parentGroup && willEmptyGroup && parentGroup.contains(el))) continue;
+                    beforeRects.push({ el: el, top: el.getBoundingClientRect().top });
+                  }
+                }
+
                 if (row.parentNode) row.parentNode.removeChild(row);
                 if (parentGroup) {
                   var remainingInGroup = parentGroup.querySelectorAll('.vibe-minimal-row:not(.vibe-row-completed)').length;
@@ -6575,7 +6936,35 @@
                   }
                 }
                 updateTodoWidgetCount();
-              }, 240);
+
+                // FLIP animate remaining rows/sections smoothly upward + glide widget card height
+                if (!prefersReduced && typeof HTMLElement.prototype.animate === 'function') {
+                  for (var bi = 0; bi < beforeRects.length; bi++) {
+                    var entry = beforeRects[bi];
+                    if (!entry.el || !entry.el.isConnected) continue;
+                    var afterTop = entry.el.getBoundingClientRect().top;
+                    var dy = entry.top - afterTop;
+                    if (Math.abs(dy) > 1) {
+                      entry.el.animate(
+                        [{ transform: 'translate3d(0, ' + dy + 'px, 0)' }, { transform: 'translate3d(0, 0, 0)' }],
+                        { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+                      );
+                    }
+                  }
+                  if (cardWidget && oldWidgetH > 0) {
+                    var newWidgetH = cardWidget.getBoundingClientRect().height;
+                    if (Math.abs(oldWidgetH - newWidgetH) > 2) {
+                      cardWidget.style.overflow = 'hidden';
+                      var hAnim = cardWidget.animate(
+                        [{ height: oldWidgetH + 'px' }, { height: newWidgetH + 'px' }],
+                        { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+                      );
+                      hAnim.onfinish = function() { cardWidget.style.removeProperty('overflow'); };
+                      hAnim.oncancel = function() { cardWidget.style.removeProperty('overflow'); };
+                    }
+                  }
+                }
+              }, 190);
             });
           }
 
@@ -6908,6 +7297,7 @@
       }
 
       var attempts = 0;
+      if (courseNavTimer) { clearInterval(courseNavTimer); courseNavTimer = null; }
       courseNavTimer = setInterval(function() {
         attempts++;
         if (tryBuildNav() || attempts > 20) {
@@ -7283,12 +7673,23 @@
   }
 
   var isVibeInitialized = false;
+  var isObserverAttached = false;
+  function bindCoursesDrawerRename() {
+    var coursesNavBtn = document.getElementById('global_nav_courses_link');
+    if (coursesNavBtn && !coursesNavBtn.dataset.vibeDrawerBound) {
+      coursesNavBtn.dataset.vibeDrawerBound = '1';
+      coursesNavBtn.addEventListener('click', function() {
+        setTimeout(applyCourseRedirectsAndRenaming, 60);
+        setTimeout(applyCourseRedirectsAndRenaming, 250);
+        setTimeout(applyCourseRedirectsAndRenaming, 600);
+      });
+    }
+  }
   function init() {
-    if(isVibeInitialized) return;
-    isVibeInitialized = true;
+    if (isVibeInitialized) return;
     if (!isCanvasPage()) return;
+    isVibeInitialized = true;
 
-    checkCourseLandingRedirect();
     applyCourseRedirectsAndRenaming();
     initQuizAnswerClickDelegation();
 
@@ -7302,7 +7703,17 @@
         syncCanvasLayout();
       });
     }, { passive: true });
-    var cachedId = localStorage.getItem('vibe_cached_preset') || DEFAULT_PRESET_ID;
+    var cachedId = DEFAULT_PRESET_ID;
+    var cachedWp = null, cachedOp = null, cachedBl = null, cachedSbUrl = null, cachedSbOp = null, cachedSbBl = null;
+    try {
+      cachedId = localStorage.getItem('vibe_cached_preset') || DEFAULT_PRESET_ID;
+      cachedWp = localStorage.getItem('vibe_cached_wallpaper');
+      cachedOp = localStorage.getItem('vibe_cached_wp_op');
+      cachedBl = localStorage.getItem('vibe_cached_wp_bl');
+      cachedSbUrl = localStorage.getItem('vibe_cached_sidebar_url');
+      cachedSbOp = localStorage.getItem('vibe_cached_sidebar_op');
+      cachedSbBl = localStorage.getItem('vibe_cached_sidebar_bl');
+    } catch (e) {}
     fetchCanvasUserColors();
     autoAdaptContentContrast();
     applyCardHeroColors(cachedId);
@@ -7310,28 +7721,15 @@
     enhanceCalendarEvents(cachedId);
     initTodoReformatter(cachedId);
 
-    var cachedWp = localStorage.getItem('vibe_cached_wallpaper');
     if (cachedWp) {
-      var cachedOp = localStorage.getItem('vibe_cached_wp_op');
-      var cachedBl = localStorage.getItem('vibe_cached_wp_bl');
       applyWallpaper(cachedWp, cachedOp, cachedBl);
     }
 
-    var cachedSbUrl = localStorage.getItem('vibe_cached_sidebar_url');
-    var cachedSbOp = localStorage.getItem('vibe_cached_sidebar_op');
-    var cachedSbBl = localStorage.getItem('vibe_cached_sidebar_bl');
     if (cachedSbUrl || cachedWp) {
       applySidebarBackground(cachedSbUrl, cachedSbOp, cachedSbBl, cachedWp);
     }
 
-    var coursesNavBtn = document.getElementById('global_nav_courses_link');
-    if (coursesNavBtn) {
-      coursesNavBtn.addEventListener('click', function() {
-        setTimeout(applyCourseRedirectsAndRenaming, 60);
-        setTimeout(applyCourseRedirectsAndRenaming, 250);
-        setTimeout(applyCourseRedirectsAndRenaming, 600);
-      });
-    }
+    bindCoursesDrawerRename();
 
     var currentActivePresetId = DEFAULT_PRESET_ID;
     var activeThemeShortcut = { code: 'KeyD', alt: true, shift: true, ctrl: false, meta: false };
@@ -7561,16 +7959,24 @@
     }
 
     safeStorageGet([
-      'active_preset', 'card_radius', 'vibe_soft_night',
+      'active_preset', 'card_radius', 'vibe_soft_night', 'vibe_accent_color',
       'vibe_wallpaper_url', 'vibe_wallpaper_opacity', 'vibe_wallpaper_blur',
       'vibe_sidebar_bg_url', 'vibe_sidebar_bg_opacity', 'vibe_sidebar_bg_blur',
-      'custom_theme_colors', 'saved_user_palettes', 'vibe_open_new_tab', 'vibe_theme_shortcut', 'vibe_timezone', 'vibe_assignment_notes'
+      'custom_theme_colors', 'saved_user_palettes', 'vibe_open_new_tab', 'vibe_theme_shortcut', 'vibe_timezone',
+      'vibe_assignment_notes', 'vibe_custom_tasks'
     ], function(res) {
       if (res && res.vibe_assignment_notes && typeof res.vibe_assignment_notes === 'object') {
         try {
-          var mergedNotes = Object.assign({}, getAssignmentNotes(), res.vibe_assignment_notes);
-          localStorage.setItem('vibe_assignment_notes', JSON.stringify(mergedNotes));
+          localStorage.setItem('vibe_assignment_notes', JSON.stringify(res.vibe_assignment_notes));
         } catch (e) {}
+      }
+      if (res && Array.isArray(res.vibe_custom_tasks)) {
+        try {
+          localStorage.setItem('vibe_custom_tasks', JSON.stringify(res.vibe_custom_tasks));
+        } catch (e) {}
+      }
+      if (res && res.vibe_accent_color !== undefined) {
+        applyAccentOverride(res.vibe_accent_color || '');
       }
       if (res && res.vibe_timezone) {
         activeTimeZoneSetting = res.vibe_timezone;
@@ -7601,18 +8007,13 @@
       try { localStorage.setItem('vibe_cached_preset', presetId); } catch (e) {}
       var catalog = (typeof PRESETS !== 'undefined') ? Object.assign({}, PRESETS) : {};
 
-      // Register any saved user palettes from chrome.storage or localStorage backup
-      var userPals = (res && res.saved_user_palettes && Array.isArray(res.saved_user_palettes)) ? res.saved_user_palettes : null;
-      if (!userPals) {
-        try {
-          var bkStr = localStorage.getItem('vibe_saved_user_palettes_backup');
-          if (bkStr) userPals = JSON.parse(bkStr);
-        } catch(e) {}
-      }
+      // Register any saved user palettes into catalog & PRESETS so sidebar/calendar/GPA resolve user-pal-* cleanly
+      var userPals = (res && Array.isArray(res.saved_user_palettes)) ? res.saved_user_palettes : null;
       if (Array.isArray(userPals)) {
         userPals.forEach(function(up) {
           if (up && up.id && up.colors) {
             catalog[up.id] = up;
+            if (typeof PRESETS !== 'undefined') PRESETS[up.id] = up;
           }
         });
       }
@@ -7624,11 +8025,14 @@
             (res.custom_theme_colors['background-0'] ? res.custom_theme_colors : null);
           if (customC) {
             preset = Object.assign({}, preset, { colors: Object.assign({}, preset.colors, customC) });
+            if (typeof PRESETS !== 'undefined' && PRESETS[presetId]) {
+              PRESETS[presetId] = preset;
+            }
           }
         }
         applyPresetTheme(preset);
       }
-      if (res && res.card_radius) {
+      if (res && res.card_radius !== undefined && res.card_radius !== null) {
         var r0 = parseInt(res.card_radius, 10);
         if (!isNaN(r0)) {
           document.documentElement.style.setProperty('--bc-card-radius', r0 + 'px');
@@ -7763,25 +8167,72 @@
             if (changes.vibe_theme_shortcut && changes.vibe_theme_shortcut.newValue && changes.vibe_theme_shortcut.newValue.code) {
               activeThemeShortcut = changes.vibe_theme_shortcut.newValue;
             }
+            if (changes.vibe_custom_tasks && Array.isArray(changes.vibe_custom_tasks.newValue)) {
+              var nextCtJson = JSON.stringify(changes.vibe_custom_tasks.newValue);
+              var curCtJson = '';
+              try { curCtJson = localStorage.getItem('vibe_custom_tasks') || ''; } catch (e) {}
+              if (nextCtJson !== curCtJson) {
+                try { localStorage.setItem('vibe_custom_tasks', nextCtJson); } catch (e) {}
+                initTodoReformatter(currentActivePresetId || DEFAULT_PRESET_ID);
+              }
+            }
+            if (changes.vibe_accent_color !== undefined) {
+              var nextAcc = changes.vibe_accent_color.newValue || '';
+              applyAccentOverride(nextAcc);
+              if (!nextAcc) {
+                var catNow = (typeof PRESETS !== 'undefined') ? PRESETS : {};
+                var pNow = catNow[currentActivePresetId] || catNow[DEFAULT_PRESET_ID];
+                if (pNow) applyPresetTheme(pNow);
+              }
+            }
+            if (changes.vibe_full_reset_signal) {
+              try {
+                [
+                  'vibe_dismissed_tasks_v2', 'vibe_dismissed_graded_v1', 'vibe_completed_tasks_v1',
+                  'vibe_reopened_completed_v1', 'vibe_custom_tasks', 'vibe_assignment_notes',
+                  'vibe_cached_preset', 'vibe_cached_radius', 'vibe_cached_soft_night', 'vibe_cached_timezone',
+                  'vibe_cached_accent_color', 'vibe_open_new_tab', 'vibe_cached_wallpaper',
+                  'vibe_cached_wp_op', 'vibe_cached_wp_bl', 'vibe_cached_sidebar_url',
+                  'vibe_cached_sidebar_op', 'vibe_cached_sidebar_bl', 'vibe_cached_upcoming_v1',
+                  'vibe_cached_graded_v1', 'vibe_cloud_done_ids', 'vibe_last_phone_autosync'
+                ].forEach(function(k) { localStorage.removeItem(k); });
+              } catch (e) {}
+              activeAccentOverride = '';
+              cachedPlannerItems = null;
+              lastPlannerFetchTime = 0;
+              cachedGradedItems = null;
+              lastGradedFetchTime = 0;
+              var defP = (typeof PRESETS !== 'undefined') ? PRESETS[DEFAULT_PRESET_ID] : null;
+              if (defP) applyPresetTheme(defP);
+              applyWallpaper('', 25, 0);
+              applySidebarBackground('', 15, 16, '');
+              applyCardHeroColors(DEFAULT_PRESET_ID);
+              initTodoReformatter(DEFAULT_PRESET_ID);
+              renderGpaSchoolCard(DEFAULT_PRESET_ID);
+            }
             if (changes.active_preset && changes.active_preset.newValue) {
               var newId = changes.active_preset.newValue;
               currentActivePresetId = newId;
               try { localStorage.setItem('vibe_cached_preset', newId); } catch (e) {}
-              safeStorageGet(['saved_user_palettes'], function(spRes) {
+              safeStorageGet(['saved_user_palettes', 'custom_theme_colors'], function(spRes) {
                 var catalog = (typeof PRESETS !== 'undefined') ? Object.assign({}, PRESETS) : {};
-                var userPals = (spRes && spRes.saved_user_palettes) || null;
-                if (!userPals) {
-                  try {
-                    var bkStr = localStorage.getItem('vibe_saved_user_palettes_backup');
-                    if (bkStr) userPals = JSON.parse(bkStr);
-                  } catch(e) {}
-                }
+                var userPals = (spRes && Array.isArray(spRes.saved_user_palettes)) ? spRes.saved_user_palettes : null;
                 if (Array.isArray(userPals)) {
                   userPals.forEach(function(up) {
-                    if (up && up.id && up.colors) catalog[up.id] = up;
+                    if (up && up.id && up.colors) {
+                      catalog[up.id] = up;
+                      if (typeof PRESETS !== 'undefined') PRESETS[up.id] = up;
+                    }
                   });
                 }
                 var p = catalog[newId] || catalog[DEFAULT_PRESET_ID];
+                if (p && newId.indexOf('custom') !== -1 && spRes && spRes.custom_theme_colors) {
+                  var customC = spRes.custom_theme_colors[newId] || (spRes.custom_theme_colors['background-0'] ? spRes.custom_theme_colors : null);
+                  if (customC) {
+                    p = Object.assign({}, p, { colors: Object.assign({}, p.colors, customC) });
+                    if (typeof PRESETS !== 'undefined') PRESETS[newId] = p;
+                  }
+                }
                 playInkTransition(p, function() {
                   if (p) applyPresetTheme(p);
                   applyCardHeroColors(newId);
@@ -7901,6 +8352,13 @@
               var activeId = (res && res.active_preset) || localStorage.getItem('vibe_cached_preset') || DEFAULT_PRESET_ID;
               renderGpaSchoolCard(activeId);
             });
+          } else if (msg.key === 'vibe_accent_color') {
+            applyAccentOverride(msg.value || '');
+            if (!msg.value) {
+              var catAcc = (typeof PRESETS !== 'undefined') ? PRESETS : {};
+              var pAcc = catAcc[currentActivePresetId] || catAcc[DEFAULT_PRESET_ID];
+              if (pAcc) applyPresetTheme(pAcc);
+            }
           } else if (msg.key === 'vibe_gpa_bg_color') {
             var gpaHero = document.querySelector('#vibe-gpa-school-card .vibe-gpa-hero');
             if (gpaHero) {
@@ -7925,7 +8383,10 @@
   var observerTimeout = null;
   var isApplyingTheme = false;
   function attachObserver() {
-    if (!isCanvasPage()) return;
+    if (isObserverAttached || !isCanvasPage()) return;
+    var root = document.getElementById('application') || document.getElementById('main') || document.body;
+    if (!root) return;
+    isObserverAttached = true;
     var observer = new MutationObserver(function(mutations) {
       if (isApplyingTheme) return;
 
@@ -7945,7 +8406,16 @@
           el.closest('#vibe-gpa-school-card') ||
           el.closest('#vibe-gpa-modal-backdrop') ||
           el.closest('#vibe-qs-backdrop') ||
-          el.closest('#vibe-photo-modal-overlay')
+          el.closest('#vibe-photo-modal-overlay') ||
+          el.closest('.vibe-card-due-section') ||
+          el.closest('.vibe-card-grade-badge') ||
+          el.closest('#vibe-custom-task-backdrop') ||
+          el.closest('#vibe-quick-note-backdrop') ||
+          el.closest('#vibe-page-note-card') ||
+          el.closest('#vibe-cal-stack-menu') ||
+          el.closest('.vibe-cal-stack-pill') ||
+          el.closest('.vibe-cal-now-line') ||
+          el.closest('.vibe-cal-now-guide')
         ) {
           continue;
         }
@@ -7961,7 +8431,8 @@
           'active_preset', 'custom_theme_colors',
           'vibe_sidebar_bg_url', 'vibe_sidebar_bg_opacity', 'vibe_sidebar_bg_blur', 'vibe_wallpaper_url'
         ], function(res) {
-          var activeId = (res && res.active_preset) || localStorage.getItem('vibe_cached_preset') || DEFAULT_PRESET_ID;
+          var activeId = (res && res.active_preset) || DEFAULT_PRESET_ID;
+          try { if (!res || !res.active_preset) activeId = localStorage.getItem('vibe_cached_preset') || DEFAULT_PRESET_ID; } catch (e) {}
           isApplyingTheme = true;
           try {
             hideNativeTodoList();
@@ -7986,11 +8457,10 @@
             setTimeout(function() { isApplyingTheme = false; }, 180);
           }
         });
-      }, 250);
+      }, 280);
     });
 
-    var root = document.getElementById('application') || document.getElementById('main') || document.body || document.documentElement;
-    if (root) { observer.observe(root, { childList: true, subtree: true }); }
+    observer.observe(root, { childList: true, subtree: true });
   }
 
   var activeMountInterval = null;
@@ -8009,8 +8479,9 @@
       var rightSide = document.getElementById('right-side') || document.getElementById('right-side-wrapper');
       var duo = document.getElementById('vibe-side-duo');
       var appHeader = document.querySelector('header#header, .ic-app-header');
+      var expectsDuo = isDashboardPage() || /^\/courses\/\d+\/?$/.test(window.location.pathname || '');
       var isHeaderSettled = !appHeader || !!appHeader.querySelector('#vibe-sidebar-bg-layer');
-      var isDuoSettled = !rightSide || (!!duo && rightSide.contains(duo) && !!duo.querySelector('#vibe-todo-widget'));
+      var isDuoSettled = !expectsDuo || !rightSide || (!!duo && rightSide.contains(duo) && !!duo.querySelector('#vibe-todo-widget'));
 
       if (isHeaderSettled && isDuoSettled) {
         stableTicks++;
@@ -8023,7 +8494,7 @@
         stableTicks = 0;
       }
 
-      if (rightSide && (!duo || !rightSide.contains(duo) || !duo.querySelector('#vibe-todo-widget'))) {
+      if (expectsDuo && rightSide && (!duo || !rightSide.contains(duo) || !duo.querySelector('#vibe-todo-widget'))) {
         safeStorageGet(['active_preset'], function(res) {
           var activeId = (res && res.active_preset) || localStorage.getItem('vibe_cached_preset') || DEFAULT_PRESET_ID;
           initTodoReformatter(activeId);
@@ -8121,11 +8592,16 @@
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function() {
       init();
+      bindCoursesDrawerRename();
       sanitizeFilesAndTables();
       autoAdaptContentContrast();
-      if (!isSubframe) startMountRetentionGuard();
+      if (!isSubframe) {
+        attachObserver();
+        startMountRetentionGuard();
+      }
     });
   } else {
+    bindCoursesDrawerRename();
     autoAdaptContentContrast();
   }
   window.addEventListener('load', function() {
@@ -8251,6 +8727,7 @@
         if (isCollapsingStacks) return;
         var containers = document.querySelectorAll('#calendar-app .fc-time-grid .fc-event-container');
         if (!containers || !containers.length) return;
+        closeStackMenu(true);
         isCollapsingStacks = true;
         try {
           containers.forEach(function(cont) {
@@ -8456,24 +8933,31 @@
         }
         var nowH = nowParts.hour;
         var nowM = nowParts.minute;
-        var nowDec = (nowH === 0 ? 24 : nowH) + (nowM / 60);
+        var nowDec = nowH + (nowM / 60);
         var gridRect = grid.getBoundingClientRect();
         var todayRect = todayCol.getBoundingClientRect();
         if (!gridRect.width || !todayRect.width) return;
 
-        // Match exact slat row by hour so 30/31/32px table rounding never drifts
-        var topPx = null;
-        for (var s = 0; s < slats.length; s++) {
-          var tAttr = slats[s].getAttribute('data-time') || '';
+        // Parse each slat start and compute exact slat duration (handles both 30-min and 1-hr slats accurately!)
+        var parseSlatHrs = function(el, idx) {
+          var tAttr = el.getAttribute('data-time') || '';
           var m = tAttr.match(/^(\d{2}):(\d{2})/);
-          if (!m) continue;
+          if (!m) return null;
           var sh = parseInt(m[1], 10);
           var sm = parseInt(m[2], 10);
-          var sStart = sh + sm / 60;
-          if (sh === 0 && s > 0) sStart = 24;
-          if (nowDec >= sStart && nowDec < sStart + 1) {
+          var hrs = sh + sm / 60;
+          if (sh === 0 && sm === 0 && idx > 0) hrs = 24;
+          return hrs;
+        };
+        var topPx = null;
+        for (var s = 0; s < slats.length; s++) {
+          var sStart = parseSlatHrs(slats[s], s);
+          if (sStart === null) continue;
+          var nextStart = (s + 1 < slats.length) ? parseSlatHrs(slats[s + 1], s + 1) : null;
+          var slotDur = (nextStart !== null && nextStart > sStart) ? (nextStart - sStart) : 0.5;
+          if (nowDec >= sStart && nowDec < sStart + slotDur) {
             var sr = slats[s].getBoundingClientRect();
-            topPx = (sr.top - gridRect.top) + ((nowDec - sStart) * sr.height);
+            topPx = (sr.top - gridRect.top) + ((nowDec - sStart) / slotDur) * sr.height;
             break;
           }
         }
@@ -8538,12 +9022,14 @@
         if (isCollapsingStacks || isOwnStackMutation(mutations)) return;
         queueStackCollapse();
       });
+      var calStackTries = 0;
       var attachCalStackObs = function() {
         var app = document.getElementById('calendar-app');
         if (app) {
           calStackObs.observe(app, { childList: true, subtree: true });
           queueStackCollapse();
-        } else {
+        } else if (calStackTries < 50) {
+          calStackTries++;
           setTimeout(attachCalStackObs, 250);
         }
       };
@@ -8562,11 +9048,18 @@
           }
         }
       });
+      var attachPopObs = function() {
+        if (document.body && !window.__vibePopObsAttached) {
+          window.__vibePopObsAttached = true;
+          popObs.observe(document.body, { childList: true });
+        }
+      };
       if (document.body) {
-        // Direct childList only (Canvas mounts .event-details directly under <body>) — avoids 95% of unrelated DOM mutations
-        popObs.observe(document.body, { childList: true });
+        attachPopObs();
+      } else {
+        document.addEventListener('DOMContentLoaded', attachPopObs, { once: true });
       }
-      window.addEventListener('resize', queueStackCollapse);
+      window.addEventListener('resize', queueStackCollapse, { passive: true });
       window.addEventListener('hashchange', function() {
         closeStackMenu();
         setTimeout(function() { collapseWeekOverlaps(); updateWeekNowLine(); }, 250);
@@ -8576,7 +9069,9 @@
       setTimeout(function() { collapseWeekOverlaps(); updateWeekNowLine(); }, 500);
       setTimeout(function() { collapseWeekOverlaps(); updateWeekNowLine(); }, 1200);
       setTimeout(function() { collapseWeekOverlaps(); updateWeekNowLine(); }, 2400);
-      setInterval(updateWeekNowLine, 60000);
+      setInterval(function() {
+        if (document.visibilityState === 'visible') updateWeekNowLine();
+      }, 60000);
     }
     document.addEventListener('click', function(ev) {
       if (window.location.pathname.indexOf('/calendar') === -1) return;
@@ -8598,9 +9093,11 @@
       document.addEventListener(evtName, function(ev) {
         if (window.location.pathname.indexOf('/calendar') === -1) return;
         var now = Date.now();
-        if (ev.target && ev.target.closest('.vibe-cal-stack-pill, #vibe-cal-stack-menu')) return;
+        var evEl = ev.target && ev.target.nodeType === 1 ? ev.target : (ev.target && ev.target.parentElement);
+        if (!evEl || typeof evEl.closest !== 'function') return;
+        if (evEl.closest('.vibe-cal-stack-pill, #vibe-cal-stack-menu')) return;
         if ((now - justClosedPopoverAt) < 420) {
-          if (ev.target && ev.target.closest('#calendar-app')) {
+          if (evEl.closest('#calendar-app .fc-view-container') && !evEl.closest('.fc-event')) {
             ev.preventDefault();
             ev.stopImmediatePropagation();
           }
@@ -8608,8 +9105,8 @@
         }
         var openPop = getOpenCalPopover();
         if (!openPop) return;
-        if (ev.target && ev.target.closest('.event-details, .qtip, .fc-event, .ui-dialog')) return;
-        if (ev.target && ev.target.closest('#calendar-app .fc-view-container')) {
+        if (evEl.closest('.event-details, .qtip, .fc-event, .ui-dialog')) return;
+        if (evEl.closest('#calendar-app .fc-view-container')) {
           ev.preventDefault();
           ev.stopImmediatePropagation();
           if (evtName === 'pointerdown' || evtName === 'mousedown') {
@@ -8811,6 +9308,14 @@
     var validTypes = { assignment: 1, quiz: 1, discussion_topic: 1, planner_note: 1, calendar_event: 1, todo: 1 };
     var startOfTodayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     var byId = {};
+    function toStrictIsoUtc(rawDate) {
+      if (!rawDate) return null;
+      var s = String(rawDate).trim();
+      if (!s) return null;
+      // Date-only strings like "2026-12-13" must become full ISO UTC for Android Instant.parse()
+      var d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(s + 'T23:59:00') : new Date(s);
+      return isNaN(d.getTime()) ? null : d.toISOString();
+    }
 
     if (Array.isArray(planner)) {
       planner.forEach(function(p) {
@@ -8828,7 +9333,7 @@
         var itemKeyLower = (pType + '_' + pId).toLowerCase();
         var submitted = !!(sub.submitted || sub.graded || sub.excused || (aInfo && aInfo.submitted));
         var done = !!(dismissedMap[itemKeyLower] || completedMap[itemKeyLower] || (p.planner_override && p.planner_override.marked_complete));
-        var dueAt = pObj.due_at || p.plannable_date || null;
+        var dueAt = toStrictIsoUtc(pObj.due_at || p.plannable_date || null);
         var dueMs = dueAt ? new Date(dueAt).getTime() : NaN;
         if (!submitted && !done && !isNaN(dueMs) && dueMs < startOfTodayMs) return;
         var rawUrl = p.html_url || null;
@@ -8871,7 +9376,7 @@
         courseName: cName,
         courseCode: (cInfo && cInfo.course_code) || null,
         courseColor: resolveCourseColor(cName, info.cid, a.name),
-        dueAtUtc: a.due_at || null,
+        dueAtUtc: toStrictIsoUtc(a.due_at || null),
         submitted: true,
         graded: info.graded,
         score: info.score,
@@ -8909,7 +9414,7 @@
           courseName: cName,
           courseCode: (cInfo && cInfo.course_code) || null,
           courseColor: resolveCourseColor(cName, cid, title),
-          dueAtUtc: a.due_at || null,
+          dueAtUtc: toStrictIsoUtc(a.due_at || null),
           submitted: false,
           done: done,
           pointsPossible: typeof a.points_possible === 'number' ? a.points_possible : null,
@@ -8929,101 +9434,361 @@
         plannableId: String(ct.key),
         plannableType: 'todo',
         title: ct.title,
-        courseId: null,
-        courseName: 'Personal',
-        courseCode: 'Personal',
+        courseId: ct.courseId ? String(ct.courseId) : null,
+        courseName: ct.course || 'Personal',
+        courseCode: ct.course || 'Personal',
         courseColor: null,
-        dueAtUtc: dt.toISOString(),
+        dueAtUtc: toStrictIsoUtc(dt),
         submitted: false,
         done: !!completedMap[itemKeyLower],
         pointsPossible: null,
-        htmlUrl: null
+        htmlUrl: ct.courseId ? (location.origin + '/courses/' + ct.courseId) : null
       };
     });
 
-    return {
+    var syncPayload = {
       version: 1,
       syncedAtUtc: new Date().toISOString(),
       source: 'cloud',
       theme: extractActiveThemeColors(),
       items: Object.values(byId)
     };
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+        chrome.storage.local.set({ vibe_cached_sync_payload: syncPayload }, function() { void chrome.runtime.lastError; });
+      }
+    } catch (e) {}
+    return syncPayload;
+  }
+
+  var lastCloudPullMs = 0;
+  var lastCloudStateSig = '';
+  function pullCloudStateNow(force, onDone) {
+    if (isSubframe || typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local || !chrome.runtime || !chrome.runtime.sendMessage) {
+      if (onDone) onDone();
+      return;
+    }
+    var now = Date.now();
+    if (!force && (now - lastCloudPullMs < 1000)) {
+      if (onDone) onDone();
+      return;
+    }
+    lastCloudPullMs = now;
+    chrome.storage.local.get(['vibe_firebase', 'vibe_theme_updated_at', 'vibe_nicknames_updated_at'], function(res) {
+      if (chrome.runtime.lastError || !res || !res.vibe_firebase || !res.vibe_firebase.spaceId) {
+        if (onDone) onDone();
+        return;
+      }
+      chrome.runtime.sendMessage({ type: 'VIBE_PULL_STATE' }, function(pullResp) {
+        void chrome.runtime.lastError;
+        if (!pullResp || !pullResp.ok || !pullResp.state) {
+          if (onDone) onDone();
+          return;
+        }
+        var st = pullResp.state;
+        // Fast zero-allocation short-circuit when Firestore state hasn't changed since last poll
+        var stateSig = String(st.updatedAt || '') + '|' + (st.doneState ? Object.keys(st.doneState).length : 0) + '|' + (Array.isArray(st.doneIds) ? st.doneIds.length : 0) + '|' + (Array.isArray(st.customTasks) ? st.customTasks.length : 0);
+        if (!force && st.updatedAt && stateSig === lastCloudStateSig) {
+          if (onDone) onDone();
+          return;
+        }
+        lastCloudStateSig = stateSig;
+        try {
+          var uiDirty = false;
+          var metaById = {};
+          var allKnown = [];
+          if (Array.isArray(cachedPlannerItems)) allKnown = allKnown.concat(cachedPlannerItems);
+          if (Array.isArray(cachedGradedItems)) allKnown = allKnown.concat(cachedGradedItems);
+          try {
+            var rawUp = localStorage.getItem('vibe_cached_upcoming_v1');
+            if (rawUp) {
+              var parsedUp = JSON.parse(rawUp);
+              if (Array.isArray(parsedUp)) allKnown = allKnown.concat(parsedUp);
+            }
+          } catch (e) {}
+          allKnown.forEach(function(it) {
+            if (!it) return;
+            var k = resolveCanonicalItemKey(it);
+            if (k && it.title && !metaById[k]) metaById[k] = it;
+          });
+          getCustomTasks().forEach(function(ct) {
+            if (!ct || !ct.key) return;
+            var dt = parseCustomTaskDate(ct.date, ct.time);
+            metaById[canonicalTaskId(ct.key)] = {
+              key: ct.key, title: ct.title, course: ct.course || 'Personal', courseId: ct.courseId || null,
+              href: ct.courseId ? ('/courses/' + ct.courseId) : '#',
+              dateObj: dt ? dt.toISOString() : null, dueDateObj: dt ? dt.toISOString() : null,
+              isCustomTask: true, customDate: ct.date || '', customTime: ct.time || ''
+            };
+          });
+
+          // 1. Reconcile doneState (v2 per-key rev) or doneIds (v1 fallback)
+          var map = getManuallyCompletedTasks();
+          var localDs = getDoneStateV2();
+          var remoteDs = (st.doneState && typeof st.doneState === 'object' && !Array.isArray(st.doneState)) ? st.doneState : null;
+          var doneChanged = false;
+          var activeCloudDoneIds = {};
+          if (remoteDs) {
+            Object.keys(remoteDs).forEach(function(rawId) {
+              var id = canonicalTaskId(rawId);
+              var rEnt = remoteDs[rawId];
+              if (!id || !rEnt || typeof rEnt !== 'object') return;
+              var rRev = Number(rEnt.rev) || 0;
+              var lEnt = localDs[id];
+              var lRev = lEnt ? (Number(lEnt.rev) || 0) : 0;
+              if (rRev >= lRev) {
+                localDs[id] = { done: !!rEnt.done, reopened: !!rEnt.reopened, rev: rRev };
+                if (rEnt.reopened) {
+                  if (map[id]) { delete map[id]; doneChanged = true; }
+                  if (metaById[id]) {
+                    var alreadyRe = getReopenedCompletedTasks().some(function(x) { return x && resolveCanonicalItemKey(x) === id; });
+                    if (!alreadyRe) {
+                      addReopenedCompletedTask(metaById[id], true);
+                      doneChanged = true;
+                    }
+                  }
+                } else if (rEnt.done) {
+                  activeCloudDoneIds[id] = true;
+                  var wasRe = getReopenedCompletedTasks().some(function(x) { return x && resolveCanonicalItemKey(x) === id; });
+                  if (wasRe) {
+                    removeReopenedCompletedTask(id, metaById[id] ? metaById[id].title : '', metaById[id] ? metaById[id].href : '', true);
+                    doneChanged = true;
+                  }
+                  if (!map[id]) {
+                    if (metaById[id] && !metaById[id].isSubmitted && !metaById[id].isGraded) {
+                      var m = metaById[id];
+                      map[id] = {
+                        key: id, title: m.title, course: m.course || 'COURSE', courseId: m.courseId || null,
+                        href: m.href || '#', dateObj: m.dateObj || m.dateISO || null, dueDateObj: m.dueDateObj || m.dateObj || m.dateISO || null,
+                        isCompleted: true, isCustomTask: !!m.isCustomTask, customDate: m.customDate || '', customTime: m.customTime || '',
+                        grade: 'Complete', completedAt: rRev || Date.now()
+                      };
+                    }
+                    doneChanged = true;
+                  }
+                } else {
+                  if (map[id]) {
+                    delete map[id];
+                    lastPlannerFetchTime = 0;
+                    doneChanged = true;
+                  }
+                  var wasRe2 = getReopenedCompletedTasks().some(function(x) { return x && resolveCanonicalItemKey(x) === id; });
+                  if (wasRe2) {
+                    removeReopenedCompletedTask(id, metaById[id] ? metaById[id].title : '', metaById[id] ? metaById[id].href : '', true);
+                    doneChanged = true;
+                  }
+                }
+              } else if (lEnt && lEnt.done) {
+                activeCloudDoneIds[id] = true;
+              }
+            });
+            try { localStorage.setItem('vibe_done_state_v2', JSON.stringify(localDs)); } catch (e) {}
+            try {
+              var prevCdStr = localStorage.getItem('vibe_cloud_done_ids') || '[]';
+              var nextCdStr = JSON.stringify(Object.keys(activeCloudDoneIds));
+              if (prevCdStr !== nextCdStr) {
+                localStorage.setItem('vibe_cloud_done_ids', nextCdStr);
+                doneChanged = true;
+              }
+            } catch (e) {}
+          } else if (Array.isArray(st.doneIds)) {
+            var prevCloud = {};
+            try {
+              var rawPrev = localStorage.getItem('vibe_cloud_done_ids');
+              if (rawPrev) JSON.parse(rawPrev).forEach(function(id) { prevCloud[canonicalTaskId(id)] = true; });
+            } catch (e) {}
+            var nextCloudSet = {};
+            for (var i = 0; i < st.doneIds.length; i++) {
+              var id = canonicalTaskId(st.doneIds[i]);
+              if (!id) continue;
+              nextCloudSet[id] = true;
+              if (!map[id] && metaById[id]) {
+                var m2 = metaById[id];
+                map[id] = {
+                  key: id, title: m2.title, course: m2.course || 'COURSE', courseId: m2.courseId || null,
+                  href: m2.href || '#', dateObj: m2.dateObj || m2.dateISO || null, dueDateObj: m2.dueDateObj || m2.dateObj || m2.dateISO || null,
+                  isCompleted: true, isCustomTask: !!m2.isCustomTask, customDate: m2.customDate || '', customTime: m2.customTime || '',
+                  grade: 'Complete', completedAt: Date.now()
+                };
+                doneChanged = true;
+              }
+            }
+            Object.keys(prevCloud).forEach(function(oldId) {
+              if (!nextCloudSet[oldId] && map[oldId]) {
+                delete map[oldId];
+                doneChanged = true;
+              }
+            });
+            var nextCdStr2 = JSON.stringify(Object.keys(nextCloudSet));
+            if ((localStorage.getItem('vibe_cloud_done_ids') || '[]') !== nextCdStr2) {
+              localStorage.setItem('vibe_cloud_done_ids', nextCdStr2);
+              doneChanged = true;
+            }
+          }
+          if (doneChanged) {
+            localStorage.setItem('vibe_completed_tasks_v1', JSON.stringify(map));
+            lastGradedFetchTime = 0;
+            uiDirty = true;
+          }
+
+          // 2. Reconcile notes, custom tasks, nicknames & theme settings with tombstones + rev timestamps
+          var storagePatch = {};
+          if (st.notes && typeof st.notes === 'object' && !Array.isArray(st.notes)) {
+            var localNotes = getAssignmentNotes();
+            var noteTombs = getSyncTombstones('vibe_note_tombstones_v2');
+            var remoteNoteTombs = (st.noteTombstones && typeof st.noteTombstones === 'object') ? st.noteTombstones : {};
+            var mergedNotes = Object.assign({}, localNotes);
+            Object.keys(st.notes).forEach(function(k) {
+              if (noteTombs[k]) return;
+              if (st.notes[k] && !mergedNotes[k]) mergedNotes[k] = st.notes[k];
+            });
+            Object.keys(remoteNoteTombs).forEach(function(k) {
+              var rDel = Number(remoteNoteTombs[k]) || 0;
+              if (rDel > (noteTombs[k] || 0)) {
+                noteTombs[k] = rDel;
+                delete mergedNotes[k];
+              }
+            });
+            saveSyncTombstones('vibe_note_tombstones_v2', noteTombs);
+            if (JSON.stringify(mergedNotes) !== JSON.stringify(localNotes)) {
+              localStorage.setItem('vibe_assignment_notes', JSON.stringify(mergedNotes));
+              storagePatch.vibe_assignment_notes = mergedNotes;
+              uiDirty = true;
+            }
+          }
+          if (Array.isArray(st.customTasks)) {
+            var localCt = getCustomTasks();
+            var ctTombs = getSyncTombstones('vibe_custom_task_tombstones_v2');
+            var remoteCtTombs = (st.customTaskTombstones && typeof st.customTaskTombstones === 'object') ? st.customTaskTombstones : {};
+            Object.keys(remoteCtTombs).forEach(function(k) {
+              var rDel = Number(remoteCtTombs[k]) || 0;
+              if (rDel > (ctTombs[k] || 0)) ctTombs[k] = rDel;
+            });
+            var byKey = {};
+            localCt.forEach(function(ct) {
+              if (!ct || !ct.key) return;
+              var upd = Number(ct.updatedAt) || 0;
+              if (ctTombs[ct.key] && ctTombs[ct.key] >= upd) return;
+              byKey[ct.key] = ct;
+            });
+            st.customTasks.forEach(function(ct) {
+              if (!ct || !ct.key) return;
+              var upd = Number(ct.updatedAt) || 0;
+              if (ctTombs[ct.key] && ctTombs[ct.key] >= upd) return;
+              if (!byKey[ct.key] || upd > (Number(byKey[ct.key].updatedAt) || 0)) {
+                byKey[ct.key] = ct;
+              }
+            });
+            saveSyncTombstones('vibe_custom_task_tombstones_v2', ctTombs);
+            var mergedCt = Object.keys(byKey).map(function(k) { return byKey[k]; });
+            if (JSON.stringify(mergedCt) !== JSON.stringify(localCt)) {
+              localStorage.setItem('vibe_custom_tasks', JSON.stringify(mergedCt));
+              storagePatch.vibe_custom_tasks = mergedCt;
+              uiDirty = true;
+            }
+          }
+          var localNickTs = Number(res && res.vibe_nicknames_updated_at) || 0;
+          var remoteNickTs = Number(st.nicknamesUpdatedAt) || 0;
+          if (st.nicknames && typeof st.nicknames === 'object' && !Array.isArray(st.nicknames) && Object.keys(st.nicknames).length > 0 && remoteNickTs > localNickTs) {
+            storagePatch.course_nicknames = st.nicknames;
+            storagePatch.vibe_nicknames_updated_at = remoteNickTs;
+          }
+          var localThemeTs = Number(res && res.vibe_theme_updated_at) || 0;
+          var remoteThemeTs = Number(st.themeUpdatedAt) || 0;
+          if (st.themeSettings && typeof st.themeSettings === 'object' && remoteThemeTs > localThemeTs) {
+            var ts = st.themeSettings;
+            if (ts.active_preset) storagePatch.active_preset = ts.active_preset;
+            if (ts.vibe_accent_color !== undefined) storagePatch.vibe_accent_color = ts.vibe_accent_color;
+            if (ts.card_radius !== undefined && Number.isFinite(Number(ts.card_radius))) storagePatch.card_radius = Number(ts.card_radius);
+            if (ts.vibe_soft_night !== undefined) storagePatch.vibe_soft_night = Boolean(ts.vibe_soft_night);
+            storagePatch.vibe_theme_updated_at = remoteThemeTs;
+          }
+          if (Object.keys(storagePatch).length > 0) {
+            safeStorageSet(storagePatch);
+          }
+          if (uiDirty) {
+            var activeId = localStorage.getItem('vibe_cached_preset') || DEFAULT_PRESET_ID;
+            if (typeof initTodoReformatter === 'function') initTodoReformatter(activeId);
+          }
+        } catch (e) {}
+        if (onDone) onDone();
+      });
+    });
   }
 
   if (!isSubframe && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
     chrome.runtime.onMessage.addListener(function(msg, sender, sendResponse) {
       if (!msg || msg.type !== 'VIBE_PULL_CANVAS_SYNC') return false;
-      (async function() {
-        try {
-          var payload = await buildCanvasSyncPayload();
-          sendResponse({ ok: true, payload: payload });
-        } catch (err) {
-          sendResponse({ ok: false, error: err && err.message ? err.message : 'Failed reading Canvas' });
-        }
-      })();
+      // Always pull latest phone checkmarks/edits BEFORE building and pushing snapshot!
+      pullCloudStateNow(true, function() {
+        (async function() {
+          try {
+            var payload = await buildCanvasSyncPayload();
+            sendResponse({ ok: true, payload: payload });
+          } catch (err) {
+            sendResponse({ ok: false, error: err && err.message ? err.message : 'Failed reading Canvas' });
+          }
+        })();
+      });
       return true;
     });
   }
 
-  // Pull phone-completed IDs on load + throttled auto-sync to phone (max once per 24h)
+  // Strictly opt-in: dynamic Firestore polling only while linked & visible (zero timers when unpaired!)
+  var cloudPollTimer = null;
+  var cloudFocusBound = false;
+  function onCloudVisibilityOrFocus() {
+    if (document.visibilityState === 'visible') pullCloudStateNow(false);
+  }
+  function startCloudSyncPolling() {
+    pullCloudStateNow(true);
+    setTimeout(function() { pullCloudStateNow(true); }, 3500);
+    if (!cloudFocusBound) {
+      cloudFocusBound = true;
+      document.addEventListener('visibilitychange', onCloudVisibilityOrFocus);
+      window.addEventListener('focus', onCloudVisibilityOrFocus);
+    }
+    if (!cloudPollTimer) {
+      cloudPollTimer = setInterval(function() {
+        if (document.visibilityState === 'visible') pullCloudStateNow(false);
+      }, 4000);
+    }
+  }
+  function stopCloudSyncPolling() {
+    if (cloudPollTimer) {
+      clearInterval(cloudPollTimer);
+      cloudPollTimer = null;
+    }
+    if (cloudFocusBound) {
+      cloudFocusBound = false;
+      document.removeEventListener('visibilitychange', onCloudVisibilityOrFocus);
+      window.removeEventListener('focus', onCloudVisibilityOrFocus);
+    }
+    lastCloudStateSig = '';
+  }
+
   if (!isSubframe && typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local && chrome.runtime && chrome.runtime.sendMessage) {
-    chrome.storage.local.get(['vibe_phone_sync'], function(res) {
-      var cfg = (res && res.vibe_phone_sync) || {};
-      if (!(cfg.token || '').trim()) return;
+    chrome.storage.onChanged.addListener(function(changes, area) {
+      if (area !== 'local' || !changes.vibe_firebase) return;
+      var nextFb = changes.vibe_firebase.newValue;
+      if (nextFb && nextFb.spaceId) startCloudSyncPolling();
+      else stopCloudSyncPolling();
+    });
+    chrome.storage.local.get(['vibe_firebase'], function(res) {
+      if (chrome.runtime.lastError) return;
+      var fb = (res && res.vibe_firebase) || null;
+      if (!(fb && fb.spaceId)) return;
+      startCloudSyncPolling();
 
-      // Reconcile phone-completed IDs into local completed + dismissed maps
-      chrome.runtime.sendMessage({ type: 'VIBE_PULL_DONE_IDS' }, function(pullResp) {
-        void chrome.runtime.lastError;
-        if (pullResp && pullResp.ok && Array.isArray(pullResp.doneIds)) {
-          try {
-            var map = getManuallyCompletedTasks();
-            var prevCloud = {};
-            try {
-              var rawPrev = localStorage.getItem('vibe_cloud_done_ids');
-              if (rawPrev) JSON.parse(rawPrev).forEach(function(id) { prevCloud[id] = true; });
-            } catch (e) {}
-            var nextCloudSet = {};
-            var changed = false;
-
-            for (var i = 0; i < pullResp.doneIds.length; i++) {
-              var id = pullResp.doneIds[i];
-              if (!id) continue;
-              nextCloudSet[id] = true;
-              if (!map[id]) {
-                map[id] = { key: id, title: id, isCompleted: true, grade: 'Complete', completedAt: Date.now() };
-                changed = true;
-              }
-              saveDismissedTask(id, true);
-            }
-
-            // If an item was previously synced from cloud and is now unchecked on phone, uncheck it locally too
-            Object.keys(prevCloud).forEach(function(oldId) {
-              if (!nextCloudSet[oldId] && map[oldId]) {
-                delete map[oldId];
-                unDismissTask(oldId);
-                changed = true;
-              }
-            });
-
-            localStorage.setItem('vibe_cloud_done_ids', JSON.stringify(pullResp.doneIds));
-            if (changed) {
-              localStorage.setItem('vibe_completed_tasks_v1', JSON.stringify(map));
-              lastGradedFetchTime = 0;
-              var activeId = localStorage.getItem('vibe_cached_preset') || DEFAULT_PRESET_ID;
-              if (typeof initTodoReformatter === 'function') initTodoReformatter(activeId);
-            }
-          } catch (e) {}
-        }
-      });
-
-      if (!cfg.autosync) return;
+      var minIntervalMs = 30 * 60 * 1000;
       var last = parseInt(localStorage.getItem('vibe_last_phone_autosync') || '0', 10);
-      if (Date.now() - last < 24 * 60 * 60 * 1000) return;
+      if (Date.now() - last < minIntervalMs) return;
       localStorage.setItem('vibe_last_phone_autosync', String(Date.now()));
       setTimeout(async function() {
         try {
           var payload = await buildCanvasSyncPayload();
           chrome.runtime.sendMessage({ type: 'VIBE_AUTO_SYNC', payload: payload }, function(resp) {
+            void chrome.runtime.lastError;
             if (!resp || !resp.ok) {
               localStorage.setItem('vibe_last_phone_autosync', String(last));
             }

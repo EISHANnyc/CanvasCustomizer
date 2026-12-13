@@ -1,0 +1,290 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// CanvasCustomizer (Chrome Extension) <-> CanvasCompanion (Android)
+// Local-first sync using Firebase Anonymous Auth + Firestore REST API.
+//
+// Collection: spaces
+// Document ID: {sid} — 32-char hex string (128-bit random ID)
+// Fields:
+//   - ownerUid: string (required, immutable, 1..128 chars, == request.auth.uid on create)
+//   - joinSecret: string (required, 32-char hex string)
+//   - createdAt: timestamp (required, immutable, within +/-15m of request.time on create)
+//
+// Subcollection: spaces/{sid}/members
+// Document ID: {uid} — Firebase Auth UID of the member device
+// Fields:
+//   - joinedAt: timestamp (required, within +/-15m of request.time on create)
+//   - secret: string (optional for space owner, required for non-owner joiners;
+//             when present must be a 32-char hex string matching parent joinSecret)
+//
+// Subcollection: spaces/{sid}/data
+// Document ID: {docId} — strictly 'tasks' or 'state'
+//   Document 'tasks':
+//     - payload: string (required, JSON snapshot, max 500,000 chars)
+//     - updatedAt: timestamp (required, within +/-15m of request.time)
+//   Document 'state':
+//     - updatedAt: timestamp (required, within +/-15m of request.time)
+//     - doneIds: string (optional, JSON string, max 100,000 chars)
+//     - notes: string (optional, JSON string, max 250,000 chars)
+//     - customTasks: string (optional, JSON string, max 250,000 chars)
+//     - nicknames: string (optional, JSON string, max 50,000 chars)
+//     - themeSettings: string (optional, JSON string, max 50,000 chars)
+//     - doneState: string (optional, v2 JSON string, max 150,000 chars)
+//     - noteTombstones: string (optional, v2 JSON string, max 50,000 chars)
+//     - customTaskTombstones: string (optional, v2 JSON string, max 50,000 chars)
+//     - schemaVersion: int (optional, v2, 1..100)
+//     - themeUpdatedAt: int (optional, v2, 0..9007199254740991 epoch ms)
+//     - nicknamesUpdatedAt: int (optional, v2, 0..9007199254740991 epoch ms)
+//     - phoneLastSeen: int (optional, v2, 0..9007199254740991 epoch ms)
+//
+// Collection: pairCodes
+// Document ID: {code} — 6-char uppercase Base32 (^[2-9A-HJ-NP-Z]{6}$)
+// Fields:
+//   - sid: string (required, 32-char hex string referencing an existing space)
+//   - secret: string (required, 32-char hex string matching spaces/{sid}.joinSecret)
+//   - ownerUid: string (required, == request.auth.uid on create)
+//   - exp: timestamp (required, strictly > request.time and <= request.time + 15m)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function spacePath(sid) {
+      return /databases/$(database)/documents/spaces/$(sid);
+    }
+
+    function spaceExists(sid) {
+      return exists(spacePath(sid));
+    }
+
+    function isMember(sid) {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/spaces/$(sid)/members/$(request.auth.uid));
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidHex32(val) {
+      return val is string && val.matches('^[0-9a-fA-F]{32}$');
+    }
+
+    function isValidUid(val) {
+      return val is string && val.size() > 0 && val.size() <= 128;
+    }
+
+    function isValidPairCodeId(code) {
+      return code is string && code.matches('^[2-9A-HJ-NP-Z]{6}$');
+    }
+
+    // Allows +/- 15m clock skew for client-generated timestamps while preventing
+    // arbitrary backdating or far-future timestamp manipulation.
+    function isReasonableTimestamp(ts) {
+      return ts is timestamp
+        && ts >= request.time - duration.value(15, 'm')
+        && ts <= request.time + duration.value(15, 'm');
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data)
+        || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalInt(data, field, minVal, maxVal) {
+      return !(field in data)
+        || (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update)
+    // ===============================================================
+
+    function isValidSpace(data) {
+      return hasOnlyAllowedFields(data, ['ownerUid', 'joinSecret', 'createdAt'])
+        && hasRequiredFields(data, ['ownerUid', 'joinSecret', 'createdAt'])
+        && isValidUid(data.ownerUid)
+        && isValidHex32(data.joinSecret)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMemberCreate(data, sid, uid) {
+      let space = get(spacePath(sid)).data;
+      return hasOnlyAllowedFields(data, ['secret', 'joinedAt'])
+        && hasRequiredFields(data, ['joinedAt'])
+        && isReasonableTimestamp(data.joinedAt)
+        && (
+          // (a) Space owner adding themselves (secret omitted or matching joinSecret)
+          (space.ownerUid == uid
+            && (!('secret' in data)
+                || (isValidHex32(data.secret) && data.secret == space.joinSecret)))
+          // (b) Paired device joining with the space's joinSecret
+          || ('secret' in data
+              && isValidHex32(data.secret)
+              && data.secret == space.joinSecret)
+        );
+    }
+
+    function isValidTasksDoc(data) {
+      return hasOnlyAllowedFields(data, ['payload', 'updatedAt'])
+        && hasRequiredFields(data, ['payload', 'updatedAt'])
+        && data.payload is string
+        && data.payload.size() <= 500000
+        && isReasonableTimestamp(data.updatedAt);
+    }
+
+    function isValidStateDoc(data) {
+      return hasOnlyAllowedFields(data, [
+          'doneIds', 'notes', 'customTasks', 'nicknames', 'themeSettings', 'updatedAt',
+          'doneState', 'noteTombstones', 'customTaskTombstones',
+          'schemaVersion', 'themeUpdatedAt', 'nicknamesUpdatedAt', 'phoneLastSeen'
+        ])
+        && hasRequiredFields(data, ['updatedAt'])
+        && isReasonableTimestamp(data.updatedAt)
+        && isValidOptionalString(data, 'doneIds', 100000)
+        && isValidOptionalString(data, 'notes', 250000)
+        && isValidOptionalString(data, 'customTasks', 250000)
+        && isValidOptionalString(data, 'nicknames', 50000)
+        && isValidOptionalString(data, 'themeSettings', 50000)
+        && isValidOptionalString(data, 'doneState', 150000)
+        && isValidOptionalString(data, 'noteTombstones', 50000)
+        && isValidOptionalString(data, 'customTaskTombstones', 50000)
+        && isValidOptionalInt(data, 'schemaVersion', 1, 100)
+        && isValidOptionalInt(data, 'themeUpdatedAt', 0, 9007199254740991)
+        && isValidOptionalInt(data, 'nicknamesUpdatedAt', 0, 9007199254740991)
+        && isValidOptionalInt(data, 'phoneLastSeen', 0, 9007199254740991);
+    }
+
+    function isValidSpaceDataDoc(docId, data) {
+      return (docId == 'tasks' && isValidTasksDoc(data))
+        || (docId == 'state' && isValidStateDoc(data));
+    }
+
+    function isValidPairCode(data) {
+      return hasOnlyAllowedFields(data, ['sid', 'secret', 'ownerUid', 'exp'])
+        && hasRequiredFields(data, ['sid', 'secret', 'ownerUid', 'exp'])
+        && isValidHex32(data.sid)
+        && isValidHex32(data.secret)
+        && isValidUid(data.ownerUid)
+        && data.exp is timestamp
+        && data.exp > request.time
+        && data.exp <= request.time + duration.value(15, 'm');
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /spaces/{sid} {
+      // No collection listing; direct get only for members.
+      allow get: if isMember(sid);
+      allow list: if false;
+
+      allow create: if isAuthenticated()
+        && isValidHex32(sid)
+        && isValidSpace(request.resource.data)
+        && request.resource.data.ownerUid == request.auth.uid
+        && isReasonableTimestamp(request.resource.data.createdAt);
+
+      // Members may update mutable space fields (joinSecret), but can never
+      // change ownerUid or createdAt, nor violate the schema.
+      allow update: if isMember(sid)
+        && isValidSpace(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerUid', 'createdAt'])
+        && request.resource.data.ownerUid == resource.data.ownerUid;
+
+      // Only the space owner (while a member) can delete the space.
+      allow delete: if isMember(sid)
+        && resource.data.ownerUid == request.auth.uid;
+
+      // Device membership subcollection
+      match /members/{uid} {
+        allow read: if isMember(sid);
+
+        allow create: if isOwner(uid)
+          && spaceExists(sid)
+          && isValidMemberCreate(request.resource.data, sid, uid);
+
+        allow update: if false;
+
+        // Members can self-unlink; the space owner can revoke any member.
+        allow delete: if isMember(sid)
+          && (isOwner(uid)
+              || (spaceExists(sid) && get(spacePath(sid)).data.ownerUid == request.auth.uid));
+      }
+
+      // Synced data documents: strictly 'tasks' and 'state'
+      match /data/{docId} {
+        allow get: if isMember(sid) && docId in ['tasks', 'state'];
+        allow list: if false;
+
+        allow create: if isMember(sid)
+          && spaceExists(sid)
+          && isValidSpaceDataDoc(docId, request.resource.data);
+
+        allow update: if isMember(sid)
+          && spaceExists(sid)
+          && isValidSpaceDataDoc(docId, request.resource.data);
+
+        allow delete: if isMember(sid)
+          && spaceExists(sid)
+          && docId in ['tasks', 'state'];
+      }
+    }
+
+    // Short-lived 6-char pairing codes: get-only (never listable), max 15m TTL.
+    match /pairCodes/{code} {
+      allow get: if isAuthenticated()
+        && isValidPairCodeId(code)
+        && resource != null
+        && resource.data.exp > request.time;
+      allow list: if false;
+
+      allow create: if isAuthenticated()
+        && isValidPairCodeId(code)
+        && isValidPairCode(request.resource.data)
+        && request.resource.data.ownerUid == request.auth.uid
+        && spaceExists(request.resource.data.sid)
+        && isMember(request.resource.data.sid)
+        && request.resource.data.secret == get(spacePath(request.resource.data.sid)).data.joinSecret;
+
+      allow update: if false;
+
+      // Deletable by the code creator or any member of the target space
+      // (allows the newly paired device to burn the code immediately after joining).
+      allow delete: if isAuthenticated()
+        && (resource.data.ownerUid == request.auth.uid
+            || isMember(resource.data.sid));
+    }
+
+    // Explicit default deny for all other paths.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

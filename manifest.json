@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CanvasCustomizer",
-  "version": "1.2.24",
+  "version": "1.2.36",
   "description": "A free way to customize Canvas.",
   "options_page": "options/options.html",
   "permissions": [
@@ -9,12 +9,14 @@
     "activeTab"
   ],
   "host_permissions": [
-    "http://localhost:8787/*",
-    "http://127.0.0.1:8787/*",
-    "https://canvas-reminder-sync.canvas-reminder-sync-01104b.workers.dev/*"
+    "https://identitytoolkit.googleapis.com/*",
+    "https://securetoken.googleapis.com/*",
+    "https://firestore.googleapis.com/*"
   ],
   "optional_host_permissions": [
-    "http://*/*"
+    "https://*/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
   ],
   "action": {
     "default_popup": "popup/popup.html",
@@ -69,18 +71,6 @@
       ],
       "run_at": "document_start",
       "all_frames": false
-    }
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "assets/memes/*.png"
-      ],
-      "matches": [
-        "*://*.instructure.com/*",
-        "*://canvas.sfu.ca/*",
-        "*://*.canvaslms.com/*"
-      ]
     }
   ]
 }
