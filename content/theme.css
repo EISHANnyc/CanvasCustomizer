@@ -344,7 +344,7 @@ a.ic-app-header__logomark,
   visibility: hidden !important;
 }
 
-/* 3-Column Cap (3 on top, 2 on bottom) */
+/* 3-Column Cap (3 on top, 2 on bottom) — flush top alignment with Tasks/Completed sidebar */
 #DashboardCard_Container,
 #DashboardCard_Container > div,
 .ic-Dashboard-cards,
@@ -354,7 +354,7 @@ a.ic-app-header__logomark,
   width: 880px !important;
   max-width: 880px !important;
   margin: 0 !important;
-  padding-top: 36px !important;
+  padding-top: 0 !important;
   padding-bottom: 24px !important;
   box-sizing: border-box !important;
   background: transparent !important;
@@ -1018,8 +1018,8 @@ body:has([data-testid*="quiz"]) #content-wrapper {
   flex: 0 0 620px !important;
   flex-shrink: 0 !important;
   margin: 0 !important;
-  padding: 36px 0 0 0 !important;
-  padding-top: 36px !important;
+  padding: 0 !important;
+  padding-top: 0 !important;
   box-sizing: border-box !important;
   float: none !important;
   display: block !important;
@@ -6144,7 +6144,7 @@ body.grades:has(#grades_summary):not(:has(.vibe-sidebar-duo)) #content-wrapper.i
   overflow-x: auto !important;
 }
 body.grades:has(#grades_summary):not(:has(.vibe-sidebar-duo)) #right-side-wrapper.ic-app-main-content__secondary,
-body[class*="grades"] #right-side-wrapper {
+body.grades:not(.vibe-dashboard-page):not(:has(.vibe-sidebar-duo)) #right-side-wrapper {
   flex: 0 0 290px !important;
   width: 290px !important;
   min-width: 290px !important;
@@ -6159,9 +6159,8 @@ body[class*="grades"] #right-side-wrapper {
   box-shadow: none !important;
 }
 body.grades:has(#grades_summary):not(:has(.vibe-sidebar-duo)) #right-side-wrapper #right-side,
-body[class*="grades"] #right-side-wrapper #right-side,
-body.grades #student-grades-right-content,
-body[class*="grades"] #student-grades-right-content {
+body.grades:not(.vibe-dashboard-page):not(:has(.vibe-sidebar-duo)) #right-side-wrapper #right-side,
+body.grades #student-grades-right-content {
   position: sticky !important;
   top: 16px !important;
   max-height: calc(100vh - 80px) !important;
@@ -8338,19 +8337,23 @@ html.vibe-theme-dark.vibe-lti-frame input:checked + [class*="checkboxFacade__fac
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08) !important;
 }
 /* Prevent #right-side overflow:auto from hard-clipping .vibe-feed-card shadows */
-#right-side-wrapper:has(.vibe-sidebar-duo) #right-side,
+body #right-side-wrapper:has(.vibe-sidebar-duo) #right-side,
+body.vibe-dashboard-page #right-side-wrapper #right-side,
 .vibe-dashboard-page #right-side {
   overflow: visible !important;
+  overflow-x: visible !important;
+  overflow-y: visible !important;
+  max-height: none !important;
+  position: static !important;
 }
 /* Align top of Dashboard course cards flush with top of TASKS & COMPLETED cards */
 .vibe-dashboard-page #dashboard,
-body.dashboard #dashboard {
-  margin-top: 0 !important;
-  padding-top: 0 !important;
-}
-.vibe-dashboard-page #DashboardCard_Container,
+body.dashboard #dashboard,
+body.vibe-dashboard-page #DashboardCard_Container,
+body.vibe-dashboard-page #DashboardCard_Container > div,
 body.dashboard #DashboardCard_Container,
-.vibe-dashboard-page .ic-DashboardCard__box,
+body.dashboard #DashboardCard_Container > div,
+body.vibe-dashboard-page .ic-DashboardCard__box,
 body.dashboard .ic-DashboardCard__box {
   margin-top: 0 !important;
   padding-top: 0 !important;
@@ -9494,18 +9497,45 @@ body:has(#calendar-app) .scheduler_navigator:empty {
 #calendar-app #calendar-now-indicator {
   display: none !important;
 }
-/* Subtle Today column shade in Week view + accented Today column header */
-#calendar-app .fc-agendaWeek-view .fc-time-grid .fc-bg td.fc-today,
-#calendar-app .fc-agendaWeek-view .fc-day-grid .fc-bg td.fc-today {
-  background: color-mix(in srgb, var(--bcaccent, var(--bcaccent-0, #6c94d4)) 8%, transparent) !important;
+/* Neutralize FullCalendar's UTC .fc-today highlight when our local-TZ .vibe-is-today is active */
+#calendar-app.vibe-has-local-today .fc-month-view .fc-day-top.fc-today:not(.vibe-is-today) .fc-day-number {
+  background: transparent !important;
+  color: var(--bctext-1, #ccc) !important;
+  font-weight: 600 !important;
 }
-html.vibe-theme-light #calendar-app .fc-agendaWeek-view .fc-time-grid .fc-bg td.fc-today,
-html.vibe-theme-light #calendar-app .fc-agendaWeek-view .fc-day-grid .fc-bg td.fc-today {
+#calendar-app .fc-month-view .fc-day-top.vibe-is-today .fc-day-number {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 24px !important;
+  height: 24px !important;
+  margin: 4px auto 2px !important;
+  border-radius: 50% !important;
+  background: var(--bcaccent, #e57b60) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+#calendar-app .fc-month-view .fc-bg td.vibe-is-today {
+  background: color-mix(in srgb, var(--bcaccent, var(--bcaccent-0, #6c94d4)) 6%, transparent) !important;
+}
+/* Seamless Today column shade in Week view (matches active local timezone via .vibe-is-today) */
+#calendar-app .fc-agendaWeek-view .fc-time-grid .fc-bg td.vibe-is-today,
+#calendar-app .fc-agendaWeek-view .fc-day-grid .fc-bg td.vibe-is-today {
   background: color-mix(in srgb, var(--bcaccent, var(--bcaccent-0, #6c94d4)) 7%, transparent) !important;
 }
-#calendar-app .fc-agendaWeek-view .fc-head th.fc-day-header.fc-today {
-  background: color-mix(in srgb, var(--bcaccent, var(--bcaccent-0, #6c94d4)) 14%, transparent) !important;
+html.vibe-theme-light #calendar-app .fc-agendaWeek-view .fc-time-grid .fc-bg td.vibe-is-today,
+html.vibe-theme-light #calendar-app .fc-agendaWeek-view .fc-day-grid .fc-bg td.vibe-is-today {
+  background: color-mix(in srgb, var(--bcaccent, var(--bcaccent-0, #6c94d4)) 6%, transparent) !important;
+}
+#calendar-app .fc-agendaWeek-view .fc-head th.fc-day-header.vibe-is-today {
+  background: color-mix(in srgb, var(--bcaccent, var(--bcaccent-0, #6c94d4)) 11%, transparent) !important;
   color: var(--bcaccent, var(--bcaccent-0, #6c94d4)) !important;
+  box-shadow: inset 0 -2px 0 var(--bcaccent, var(--bcaccent-0, #6c94d4)) !important;
+}
+#calendar-app.vibe-has-local-today .fc-agendaWeek-view .fc-time-grid .fc-bg td.fc-today:not(.vibe-is-today),
+#calendar-app.vibe-has-local-today .fc-agendaWeek-view .fc-day-grid .fc-bg td.fc-today:not(.vibe-is-today),
+#calendar-app.vibe-has-local-today .fc-agendaWeek-view .fc-head th.fc-day-header.fc-today:not(.vibe-is-today) {
+  background: transparent !important;
 }
 /* Accurate local-time current-time bar in Week view (rendered by theme-engine.js) */
 #calendar-app .fc-time-grid {

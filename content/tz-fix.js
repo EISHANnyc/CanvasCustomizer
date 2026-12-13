@@ -166,25 +166,24 @@
             applyCalendarOptions(fc);
           }
 
-          if (!fixedCalTz) {
-            var curTz = fc.fullCalendar('option', 'timezone');
-            if (curTz === 'UTC') {
-              fixedCalTz = true;
-            } else {
-              var evs = fc.fullCalendar('clientEvents');
-              if (evs && evs.length) {
-                for (var i = 0; i < evs.length; i++) {
-                  var ev = evs[i];
-                  var raw = ev && (ev.start_at || (ev.assignment && ev.assignment.due_at) || (ev.object && ev.object.start_at));
-                  if (raw && ev.start && typeof ev.start.toISOString === 'function') {
-                    var rawMs = Date.parse(raw);
-                    var fcIsoMs = Date.parse(ev.start.toISOString());
-                    if (!isNaN(rawMs) && !isNaN(fcIsoMs) && Math.abs(rawMs - fcIsoMs) >= 3600000) {
-                      fc.fullCalendar('option', 'timezone', 'UTC');
-                      applyCalendarOptions(fc);
-                      fixedCalTz = true;
-                      break;
-                    }
+          var curTz = fc.fullCalendar('option', 'timezone');
+          if (curTz === 'UTC') {
+            fixedCalTz = true;
+          } else {
+            fixedCalTz = false;
+            var evs = fc.fullCalendar('clientEvents');
+            if (evs && evs.length) {
+              for (var i = 0; i < evs.length; i++) {
+                var ev = evs[i];
+                var raw = ev && (ev.start_at || (ev.assignment && ev.assignment.due_at) || (ev.object && ev.object.start_at));
+                if (raw && ev.start && typeof ev.start.toISOString === 'function') {
+                  var rawMs = Date.parse(raw);
+                  var fcIsoMs = Date.parse(ev.start.toISOString());
+                  if (!isNaN(rawMs) && !isNaN(fcIsoMs) && Math.abs(rawMs - fcIsoMs) >= 1800000) {
+                    fc.fullCalendar('option', 'timezone', 'UTC');
+                    applyCalendarOptions(fc);
+                    fixedCalTz = true;
+                    break;
                   }
                 }
               }
@@ -205,15 +204,15 @@
         }
       }, 80);
 
-      // Re-run Month view time fix whenever user switches views, months, or FullCalendar renders events
+      // Re-verify UTC lock + Month times whenever user switches views, weeks/months, or FullCalendar re-renders
       window.addEventListener('hashchange', function () {
-        setTimeout(fixMonthViewTimes, 200);
-        setTimeout(fixMonthViewTimes, 650);
+        setTimeout(checkCalDoubleShift, 200);
+        setTimeout(checkCalDoubleShift, 650);
       });
       document.addEventListener('click', function (e) {
-        if (e.target && e.target.closest && e.target.closest('#month, #week, .fc-prev-button, .fc-next-button, .fc-today-button, #calendar-app .navigation')) {
-          setTimeout(fixMonthViewTimes, 250);
-          setTimeout(fixMonthViewTimes, 750);
+        if (e.target && e.target.closest && e.target.closest('#month, #week, .navigate_prev, .navigate_next, .navigate_today, .fc-prev-button, .fc-next-button, .fc-today-button, #calendar-app .navigation')) {
+          setTimeout(checkCalDoubleShift, 250);
+          setTimeout(checkCalDoubleShift, 750);
         }
       }, true);
       if (typeof MutationObserver !== 'undefined') {
@@ -223,8 +222,8 @@
           monthFixQueued = true;
           setTimeout(function () {
             monthFixQueued = false;
-            fixMonthViewTimes();
-          }, 120);
+            checkCalDoubleShift();
+          }, 140);
         });
         var attachCalMo = function () {
           var app = document.getElementById('calendar-app');

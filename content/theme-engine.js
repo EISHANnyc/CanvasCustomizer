@@ -779,21 +779,30 @@
     return null;
   }
 
+  var cachedPartsFmtKey = null;
+  var cachedPartsFmt = null;
+  var cachedTimeFmtKey = null;
+  var cachedTimeFmt = null;
+
   function getDatePartsInTz(dateObj) {
     var tz = getActiveTimeZone();
+    var fmtKey = tz || '__sys__';
     try {
-      var opts = {
-        year: 'numeric',
-        month: 'numeric',
-        day: 'numeric',
-        weekday: 'short',
-        hour: 'numeric',
-        minute: 'numeric',
-        hour12: false
-      };
-      if (tz) opts.timeZone = tz;
-      var fmt = new Intl.DateTimeFormat('en-US', opts);
-      var parts = fmt.formatToParts(dateObj);
+      if (!cachedPartsFmt || cachedPartsFmtKey !== fmtKey) {
+        var opts = {
+          year: 'numeric',
+          month: 'numeric',
+          day: 'numeric',
+          weekday: 'short',
+          hour: 'numeric',
+          minute: 'numeric',
+          hour12: false
+        };
+        if (tz) opts.timeZone = tz;
+        cachedPartsFmt = new Intl.DateTimeFormat('en-US', opts);
+        cachedPartsFmtKey = fmtKey;
+      }
+      var parts = cachedPartsFmt.formatToParts(dateObj);
       var out = { year: dateObj.getFullYear(), month: dateObj.getMonth(), day: dateObj.getDate(), weekday: '', hour: dateObj.getHours(), minute: dateObj.getMinutes() };
       for (var i = 0; i < parts.length; i++) {
         var pt = parts[i];
@@ -823,10 +832,15 @@
 
   function formatTimeInTz(dateObj) {
     var tz = getActiveTimeZone();
+    var fmtKey = tz || '__sys__';
     try {
-      var opts = { hour: 'numeric', minute: '2-digit', hour12: true };
-      if (tz) opts.timeZone = tz;
-      return dateObj.toLocaleTimeString('en-US', opts);
+      if (!cachedTimeFmt || cachedTimeFmtKey !== fmtKey) {
+        var opts = { hour: 'numeric', minute: '2-digit', hour12: true };
+        if (tz) opts.timeZone = tz;
+        cachedTimeFmt = new Intl.DateTimeFormat('en-US', opts);
+        cachedTimeFmtKey = fmtKey;
+      }
+      return cachedTimeFmt.format(dateObj);
     } catch (e) {
       var hours = dateObj.getHours();
       var minutes = dateObj.getMinutes();
@@ -8415,18 +8429,31 @@
       };
 
       var updateWeekNowLine = function() {
-        var grid = document.querySelector('#calendar-app .fc-agendaWeek-view .fc-time-grid');
+        var calApp = document.getElementById('calendar-app');
+        if (!calApp) return;
+        var nowParts = getDatePartsInTz(new Date());
+        var todayYmd = nowParts.year + '-' + ('0' + (nowParts.month + 1)).slice(-2) + '-' + ('0' + nowParts.day).slice(-2);
+
+        // Tag real local-timezone Today across Week & Month (FullCalendar in UTC flips .fc-today early after 4/5pm!)
+        calApp.classList.add('vibe-has-local-today');
+        calApp.querySelectorAll('.vibe-is-today').forEach(function(el) {
+          if (el.getAttribute('data-date') !== todayYmd) el.classList.remove('vibe-is-today');
+        });
+        calApp.querySelectorAll('[data-date="' + todayYmd + '"]').forEach(function(el) {
+          if (!el.classList.contains('vibe-is-today')) el.classList.add('vibe-is-today');
+        });
+
+        var grid = calApp.querySelector('.fc-agendaWeek-view .fc-time-grid');
         if (!grid) return;
         var prevLine = grid.querySelector('.vibe-cal-now-line');
         var prevGuide = grid.querySelector('.vibe-cal-now-guide');
-        var todayCol = grid.querySelector('.fc-bg td.fc-today');
+        var todayCol = grid.querySelector('.fc-bg td[data-date="' + todayYmd + '"]');
         var slats = grid.querySelectorAll('.fc-slats tr[data-time]');
         if (!todayCol || !slats || !slats.length) {
           if (prevLine) prevLine.remove();
           if (prevGuide) prevGuide.remove();
           return;
         }
-        var nowParts = getDatePartsInTz(new Date());
         var nowH = nowParts.hour;
         var nowM = nowParts.minute;
         var nowDec = (nowH === 0 ? 24 : nowH) + (nowM / 60);
@@ -8522,13 +8549,22 @@
       };
       attachCalStackObs();
 
-      var popObs = new MutationObserver(function() {
+      var popObs = new MutationObserver(function(muts) {
         if (!lastClickedEventRect) return;
-        var pop = getOpenCalPopover();
-        if (pop) anchorCalPopover(pop, lastClickedEventRect);
+        for (var i = 0; i < muts.length; i++) {
+          var added = muts[i].addedNodes;
+          for (var j = 0; j < added.length; j++) {
+            var nd = added[j];
+            if (nd && nd.nodeType === 1 && ((nd.classList && (nd.classList.contains('event-details') || nd.classList.contains('qtip'))) || (nd.id && nd.id.indexOf('popover-') === 0))) {
+              anchorCalPopover(nd, lastClickedEventRect);
+              return;
+            }
+          }
+        }
       });
       if (document.body) {
-        popObs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+        // Direct childList only (Canvas mounts .event-details directly under <body>) — avoids 95% of unrelated DOM mutations
+        popObs.observe(document.body, { childList: true });
       }
       window.addEventListener('resize', queueStackCollapse);
       window.addEventListener('hashchange', function() {
